@@ -8,7 +8,7 @@ vim.schedule(function()
     explorer = {
       position = "left",
       view_mode = "tree",
-      width = 33,
+      width = 50,
     },
     keymaps = {
       view = {

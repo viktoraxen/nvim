@@ -26,9 +26,15 @@ vim.schedule(function()
   end
 
   local function buffer_leave(_)
-    if not solid_open then
-      require("neo-tree.command").execute({ action = "close" })
+    if solid_open then
+      return
     end
+
+    vim.schedule(function()
+      if not solid_open and vim.bo.filetype ~= "neo-tree" then
+        require("neo-tree.command").execute({ action = "close" })
+      end
+    end)
   end
 
   local function on_move(data)
@@ -96,7 +102,7 @@ vim.schedule(function()
       },
     },
     window = {
-      width = 33,
+      width = 50,
       mappings = {
         ["<cr>"] = "open_with_window_picker",
         ["o"] = "open",
@@ -211,10 +217,18 @@ vim.schedule(function()
     { "<leader>E", neo_tree_solid, desc = "Neo-tree (Solid)" },
   })
 
-  require("highlight-utils").link({
+  local hl = require("highlight-utils")
+
+  hl.link({
     NeoTreeNormal = "Normal",
     NeoTreeNormalNC = "NeoTreeNormal",
     NeoTreeEndOfBuffer = "NeoTreeNormal",
+
+    NeoTreeGitAdded = "DiagnosticOk",
+    NeoTreeGitModified = "DiagnosticWarn",
+    NeoTreeGitDeleted = "DiagnosticError",
+    NeoTreeGitConflict = "DiagnosticError",
+    NeoTreeGitUnstaged = "DiagnosticWarn",
 
     WindowPickerStatusLineNC = "DiagnosticOk",
     WindowPickerStatusLine = "DiagnosticError",

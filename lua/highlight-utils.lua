@@ -18,7 +18,7 @@ local set_fns = {}
 local link_fns = {}
 
 function M.get(group)
-  return vim.api.nvim_get_hl(0, { name = group })
+  return vim.api.nvim_get_hl(0, { name = group, link = false })
 end
 
 function M.fg(group)
