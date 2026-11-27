@@ -1,5 +1,5 @@
 vim.o.guifont = "UbuntuMono Nerd Font Propo:h14:w0.1"
-vim.opt.linespace = 17
+vim.opt.linespace = 8
 
 vim.g.neovide_padding_left = 15
 vim.g.neovide_padding_right = 15
