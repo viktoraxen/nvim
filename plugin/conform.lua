@@ -8,6 +8,9 @@ vim.schedule(function()
       python = { "ruff_fix", "ruff_organize_imports", "ruff_format" },
       c = { "clang_format" },
       cpp = { "clang_format" },
+      json = { "prettier" },
+      jsonc = { "prettier" },
+      kotlin = { "ktlint" },
     },
     formatters = {
       ruff_format = { prepend_args = { "format", "--line-length", "100" } },
