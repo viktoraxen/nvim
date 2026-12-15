@@ -1,5 +1,9 @@
-vim.o.guifont = "UbuntuMono Nerd Font Propo:h14:w0.1"
-vim.opt.linespace = 8
+vim.o.guifont = "UbuntuMono Nerd Font Propo:h14:w-0.3"
+vim.opt.linespace = 6
+
+-- thinner glyph rendering (defaults: gamma 0.0, contrast 0.5)
+vim.g.neovide_text_gamma = 1.0
+vim.g.neovide_text_contrast = 0.1
 
 vim.g.neovide_padding_left = 15
 vim.g.neovide_padding_right = 15
