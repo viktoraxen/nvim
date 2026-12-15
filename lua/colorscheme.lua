@@ -23,8 +23,10 @@ end)
 -- Kotlin colors taken from IntelliJ's own Islands Dark scheme
 -- (themes/islands/IslandSchemeDark.xml in intellij.platform.resources.jar).
 require("islands-dark").setup({
-  overrides = function()
+  overrides = function(c)
     return {
+      -- Code blocks without the theme's background
+      ["@markup.raw.block"] = { fg = c.string },
       -- KOTLIN_NAMED_ARGUMENT: `foo(name = x)`
       ["@lsp.mod.namedArgument.kotlin"] = { fg = "#56C1D6" },
       ["@lsp.typemod.parameter.namedArgument.kotlin"] = { fg = "#56C1D6" },

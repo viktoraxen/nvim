@@ -20,7 +20,7 @@ vim.schedule(function()
       sign = false,
       border = "thick",
       inline_pad = 1,
-      left_pad = 2,
+      left_pad = 0,
     },
     overrides = {
       buftype = {
@@ -29,7 +29,9 @@ vim.schedule(function()
             left_pad = 0,
             right_pad = 0,
             disable_background = true,
-            border = "hide",
+            -- "hide" conceals the fence lines entirely, so the block shifts when
+            -- rendering toggles off in insert mode; "none" keeps them as blank lines.
+            border = "none",
             language = false,
           },
         },
