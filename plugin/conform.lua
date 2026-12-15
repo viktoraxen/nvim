@@ -13,7 +13,6 @@ vim.schedule(function()
       kotlin = { "ktlint" },
     },
     formatters = {
-      ruff_format = { prepend_args = { "format", "--line-length", "100" } },
       stylua = { prepend_args = { "--indent-width", "2", "--indent-type", "spaces" } },
       clang_format = {
         prepend_args = { "--style=file:" .. vim.fn.expand("~/.clang-format") },

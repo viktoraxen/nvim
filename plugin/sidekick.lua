@@ -3,7 +3,7 @@ vim.schedule(function()
 
   require("sidekick").setup({
     cli = {
-      mux = { enabled = true },
+      mux = { enabled = true, backend = "zellij", },
       tools = { agy = { cmd = { "agy" } } },
       win = {
         layout = "left",
