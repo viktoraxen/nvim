@@ -57,3 +57,8 @@ vim.opt.winblend = 0
 vim.opt.winborder = "solid"
 vim.opt.pumblend = 0
 vim.opt.pumheight = 7
+
+-- Mouse back/forward buttons navigate the jumplist
+vim.keymap.set("n", "<X1Mouse>", "<C-o>", { desc = "Jump back" })
+vim.keymap.set("n", "<X2Mouse>", "<C-i>", { desc = "Jump forward" })
+vim.keymap.set("n", "<C-LeftMouse>", "<LeftMouse><cmd>Picker lsp_definitions<cr>", { desc = "Goto definition" })
