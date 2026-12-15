@@ -3,28 +3,28 @@ local layouts = require("config.snacks.layouts")
 require("which-key").add({
   mode = { "n" },
 
-  { "<leader>b", "<cmd>Picker buffers vscode<cr>", desc = "Search buffers" },
-  { "<leader>f", "<cmd>Picker files vscode<cr>", desc = "Search files" },
-  { "<leader>F", "<cmd>Picker files vscode_all<cr>", desc = "Search files (All)" },
+  { "<leader>b",  "<cmd>Picker buffers vscode<cr>",        desc = "Search buffers" },
+  { "<leader>f",  "<cmd>Picker files vscode<cr>",          desc = "Search files" },
+  { "<leader>F",  "<cmd>Picker files vscode_all<cr>",      desc = "Search files (All)" },
 
-  { "<leader>s", group = "Search" },
+  { "<leader>s",  group = "Search" },
 
-  { "<leader>sb", "<cmd>Picker buffers<cr>", desc = "Buffers" },
-  { "<leader>sc", "<cmd>Picker colorschemes<cr>", desc = "Colorschemes" },
-  { "<leader>sd", "<cmd>Picker diagnostics<cr>", desc = "Diagnostics" },
-  { "<leader>sD", "<cmd>Picker diagnostics all<cr>", desc = "Diagnostics (All)" },
-  { "<leader>sf", "<cmd>Picker files<cr>", desc = "Files" },
-  { "<leader>sF", "<cmd>Picker files all<cr>", desc = "Files (All)" },
-  { "<leader>sg", "<cmd>Picker git_diff<cr>", desc = "Git diff" },
-  { "<leader>ss", "<cmd>Picker grep<cr>", desc = "Grep" },
-  { "<leader>sS", "<cmd>Picker grep all<cr>", desc = "Grep (All)" },
-  { "<leader>sh", "<cmd>Picker help<cr>", desc = "Help" },
-  { "<leader>sH", "<cmd>Picker highlights<cr>", desc = "Highlights" },
-  { "<leader>si", "<cmd>Picker icons vscode<cr>", desc = "Icons" },
-  { "<leader>sw", "<cmd>Picker lsp_symbols<cr>", desc = "LSP Symbols" },
+  { "<leader>sb", "<cmd>Picker buffers<cr>",               desc = "Buffers" },
+  { "<leader>sc", "<cmd>Picker colorschemes<cr>",          desc = "Colorschemes" },
+  { "<leader>sd", "<cmd>Picker diagnostics<cr>",           desc = "Diagnostics" },
+  { "<leader>sD", "<cmd>Picker diagnostics all<cr>",       desc = "Diagnostics (All)" },
+  { "<leader>sf", "<cmd>Picker files<cr>",                 desc = "Files" },
+  { "<leader>sF", "<cmd>Picker files all<cr>",             desc = "Files (All)" },
+  { "<leader>sg", "<cmd>Picker git_diff<cr>",              desc = "Git diff" },
+  { "<leader>ss", "<cmd>Picker grep<cr>",                  desc = "Grep" },
+  { "<leader>sS", "<cmd>Picker grep all<cr>",              desc = "Grep (All)" },
+  { "<leader>sh", "<cmd>Picker help<cr>",                  desc = "Help" },
+  { "<leader>sH", "<cmd>Picker highlights<cr>",            desc = "Highlights" },
+  { "<leader>si", "<cmd>Picker icons vscode<cr>",          desc = "Icons" },
+  { "<leader>sw", "<cmd>Picker lsp_symbols<cr>",           desc = "LSP Symbols" },
   { "<leader>sW", "<cmd>Picker lsp_workspace_symbols<cr>", desc = "LSP Workspace Symbols" },
-  { "<leader>sp", "<cmd>Picker projects vscode<cr>", desc = "Projects" },
-  { "<leader>sP", "<cmd>Picker pickers vscode<cr>", desc = "Pickers" },
+  { "<leader>sp", "<cmd>Picker projects vscode<cr>",       desc = "Projects" },
+  { "<leader>sP", "<cmd>Picker pickers vscode<cr>",        desc = "Pickers" },
   {
     "<leader>sr",
     function()
@@ -40,6 +40,7 @@ return {
   matcher = { frecency = true },
   ui_select = true,
   layouts = { select = layouts.vscode },
+  formatters = { file = { filename_first = true, truncate = "left" } },
   win = {
     input = {
       keys = {
