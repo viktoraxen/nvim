@@ -132,8 +132,8 @@ vim.api.nvim_create_autocmd("ColorScheme", {
   callback = setup_highlights,
 })
 
-local function pad(width, content)
-  return "%-" .. width .. "." .. width .. "(" .. content .. "%)"
+local function pad(width, content, max_width)
+  return "%-" .. width .. "." .. (max_width or width) .. "(" .. content .. "%)"
 end
 
 local function mode_component()
@@ -170,8 +170,13 @@ local function git_component()
     return nil
   end
 
-  local branch = _git_branch:gsub("%%", "%%%%")
-  return pad(10, "%#StlGitBranch#  " .. branch)
+  local max_len = 50
+  local branch = _git_branch
+  if vim.fn.strchars(branch) > max_len then
+    branch = vim.fn.strcharpart(branch, 0, max_len - 1) .. "…"
+  end
+  branch = branch:gsub("%%", "%%%%")
+  return pad(10, "%#StlGitBranch#  " .. branch, max_len + 3)
 end
 
 local function venv_component()
