@@ -12,6 +12,8 @@ require("statusline")
 
 require("options")
 
+require("filetypes")
+
 require("diagnostics")
 
 require("usercommands")
