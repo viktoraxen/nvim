@@ -187,11 +187,29 @@ local function venv_component()
   end
 
   local name = vim.fn.fnamemodify(venv, ":t")
+
   return pad(10, "%#StlVenv# 󰹩 " .. name)
+end
+
+local function review_component()
+  local gh_review = package.loaded["gh-review"]
+
+  if not gh_review then
+    return nil
+  end
+
+  local text, group = gh_review.status()
+
+  if not text then
+    return nil
+  end
+
+  return "%#" .. group .. "#" .. text:gsub("%%", "%%%%")
 end
 
 local function filetype_component()
   local ft = vim.bo.filetype
+
   if ft == "" then
     return nil
   end
@@ -225,6 +243,8 @@ function M.render()
     padding(2),
     vim.ui.progress_status(),
     "%=",
+    review_component() or "",
+    padding(2),
     venv_component() or "",
     padding(2),
     git_component() or "",

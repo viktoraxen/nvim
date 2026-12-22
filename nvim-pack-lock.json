@@ -42,6 +42,10 @@
       "rev": "7a1c9f7897a4eb078b157a04c7af81e5869215b1",
       "src": "https://github.com/rafamadriz/friendly-snippets"
     },
+    "gh-review.nvim": {
+      "rev": "753c4942054632b24a4c7a8d1b60e0e50ebe1029",
+      "src": "file:///home/viktor.axen@fnox.it/repo/gh-review.nvim"
+    },
     "github-nvim-theme": {
       "rev": "c106c9472154d6b2c74b74565616b877ae8ed31d",
       "src": "https://github.com/projekt0n/github-nvim-theme"
