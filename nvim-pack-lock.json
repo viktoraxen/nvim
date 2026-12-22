@@ -58,6 +58,10 @@
       "rev": "988a346b32aed6dcb3795c421f0655bfc8467d1e",
       "src": "https://github.com/vcraescu/islands-dark.nvim"
     },
+    "jar-uri.nvim": {
+      "rev": "3c8e1f07038e23dd3a9c9a05027831529567ea53",
+      "src": "file:///home/viktor.axen@fnox.it/repo/jar-uri.nvim"
+    },
     "kanagawa.nvim": {
       "rev": "bb85e4bfc8d89b0e62c8fa53ccdd13d12e2f77b3",
       "src": "https://github.com/rebelot/kanagawa.nvim"
