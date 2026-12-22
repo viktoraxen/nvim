@@ -17,6 +17,11 @@ vim.schedule(function()
     },
     popup = { kind = "floating" },
     commit_editor = { staged_diff_split_kind = "vsplit" },
+    integrations = {
+      codediff = true,
+      snacks = true,
+    },
+    diff_viewer = "codediff",
   })
 
   require("which-key").add({
