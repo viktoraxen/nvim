@@ -57,6 +57,16 @@ return {
         list = { keys = { ["<M-r>"] = "gh_codediff_review" } },
       },
     },
+    projects = {
+      -- The default action only finds session plugins installed with lazy.nvim
+      confirm = function(picker, item)
+        picker:close()
+
+        if item then
+          require("projects").open(item.file)
+        end
+      end,
+    },
   },
   win = {
     input = {
