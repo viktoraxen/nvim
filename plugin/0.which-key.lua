@@ -71,23 +71,29 @@ which_key.add({
     { "p", '"+p', desc = "Put" },
     { "P", '"+P', desc = "Put above" },
 
-    { "gp", group = "Previous", proxy = "[" },
-    { "gn", group = "Next", proxy = "]" },
+    { "gp", proxy = "[", group = "Previous" },
+    { "gn", proxy = "]", group = "Next" },
 
     { "H", "0", desc = "Start of line" },
     { "L", "$", desc = "End of line" },
     { "gH", "g0", desc = "Start of wrapped line" },
     { "gL", "g$", desc = "End of wrapped line" },
 
+    { "<c-h>", "<c-w>h", desc = "Switch window left" },
+    { "<c-j>", "<c-w>j", desc = "Switch window down" },
+    { "<c-k>", "<c-w>k", desc = "Switch window up" },
+    { "<c-l>", "<c-w>l", desc = "Switch window right" },
+
     { "<leader>q", "<cmd>q<cr>", desc = "Close window" },
     { "<leader>Q", "<cmd>qa<cr>", desc = "Close all windows" },
     { "<leader>w", "<cmd>w<cr>", desc = "Write buffer" },
     { "<leader>r", "<cmd>%s/<c-r><c-w>//g<left><left>", desc = "Replace word under cursor" },
 
-    { "<c-h>", "<c-w>h", desc = "Switch window left" },
-    { "<c-j>", "<c-w>j", desc = "Switch window down" },
-    { "<c-k>", "<c-w>k", desc = "Switch window up" },
-    { "<c-l>", "<c-w>l", desc = "Switch window right" },
+    {
+      "<c-q>",
+      '<cmd>nohlsearch|diffupdate|call nvim_buf_clear_namespace(0, nvim_create_namespace("nvim.multicursor"), 0, -1)|normal! <c-l><cr>',
+      desc = "Clear multicursor",
+    },
 
     { "<c-right>", "<c-w>2>", desc = "Increase window width" },
     { "<c-left>", "<c-w>2<", desc = "Decrease window width" },
@@ -118,7 +124,6 @@ which_key.add({
   },
 })
 
--- Add descriptions
 which_key.add({
   {
     mode = { "n", "v", "x", "o" },

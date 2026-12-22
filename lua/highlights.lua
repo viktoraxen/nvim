@@ -29,6 +29,8 @@ hl.link({
 
   PMenu = "LightFloat",
 
+  MCursor = "Cursor",
+
   ["@markup.heading.1.delimiter.vimdoc"] = "@markup.heading",
   ["@markup.heading.2.delimiter.vimdoc"] = "@markup.heading",
 })
