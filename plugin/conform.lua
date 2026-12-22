@@ -14,6 +14,13 @@ vim.schedule(function()
     },
     formatters = {
       stylua = { prepend_args = { "--indent-width", "2", "--indent-type", "spaces" } },
+      ktlint = {
+        append_args = {
+          "--editorconfig=" .. vim.fn.expand("~/.config/ktlint/.editorconfig"),
+          "--stdin-path",
+          "$FILENAME",
+        },
+      },
       clang_format = {
         prepend_args = { "--style=file:" .. vim.fn.expand("~/.clang-format") },
       },
