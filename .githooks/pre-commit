@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Format staged files with the same formatters conform.nvim uses.
+#
+# The staged version of each file is formatted, so a partially staged file
+# only gets its staged hunks committed. The working tree copy is updated too
+# when it has no unstaged changes, so the commit doesn't leave a diff behind.
+
+set -euo pipefail
+
+export PATH="$HOME/.local/share/nvim/mason/bin:$PATH"
+
+# Prints the formatter for a path, empty if the file isn't formatted
+tool_for() {
+  case "$1" in
+    *.lua) echo stylua ;;
+    *.json) echo prettier ;;
+  esac
+}
+
+# Formats stdin as the given path
+format() {
+  case "$1" in
+    *.lua) stylua --stdin-filepath "$1" - ;;
+    *.json) prettier --stdin-filepath "$1" ;;
+  esac
+}
+
+status=0
+
+while IFS= read -r -d '' file; do
+  tool=$(tool_for "$file")
+  [ -n "$tool" ] || continue
+
+  if ! command -v "$tool" >/dev/null; then
+    echo "pre-commit: $tool not found, skipping $file" >&2
+    continue
+  fi
+
+  staged=$(git ls-files -s -- "$file")
+  mode=${staged%% *}
+  old_blob=$(echo "$staged" | cut -d' ' -f2)
+
+  if ! formatted=$(git cat-file blob "$old_blob" | format "$file"); then
+    echo "pre-commit: $tool failed on $file" >&2
+    status=1
+    continue
+  fi
+
+  new_blob=$(printf '%s\n' "$formatted" | git hash-object -w --stdin --path "$file")
+  [ "$new_blob" = "$old_blob" ] && continue
+
+  # Only touch the working tree if it matches what was staged
+  if [ "$(git hash-object --path "$file" -- "$file")" = "$old_blob" ]; then
+    git cat-file blob "$new_blob" >"$file"
+  fi
+
+  git update-index --cacheinfo "$mode,$new_blob,$file"
+  echo "pre-commit: formatted $file"
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+
+exit $status
