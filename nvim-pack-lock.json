@@ -198,6 +198,10 @@
       "rev": "590951094a8f0b422b17c45788500fd719de86aa",
       "src": "https://github.com/folke/tokyonight.nvim"
     },
+    "venv.nvim": {
+      "rev": "e26dd60a172de9607949d6a1c56219b3495bfd40",
+      "src": "file:///home/viktor.axen@fnox.it/repo/venv.nvim"
+    },
     "vim-yin-yang": {
       "rev": "1b34400a61845fa902bbf40a7d3c0349f98d752c",
       "src": "https://github.com/pgdouyon/vim-yin-yang"
