@@ -62,6 +62,10 @@ vim.schedule(function()
       { event = "neo_tree_buffer_leave", handler = buffer_leave },
     },
     filesystem = {
+      -- Don't replace directory buffers with neo-tree: CodeDiff opens untracked
+      -- directories (e.g. nested repos) in its diff panes, and wiping those
+      -- buffers tears down the CodeDiff session and its keymaps.
+      hijack_netrw_behavior = "disabled",
       use_trash = true,
       follow_current_file = { enabled = true },
       filtered_items = {
