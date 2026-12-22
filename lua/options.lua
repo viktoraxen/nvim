@@ -9,7 +9,7 @@ vim.o.autocomplete = false
 -- Global statusline
 vim.opt.laststatus = 3
 
-vim.opt.number = false
+vim.opt.number = true
 vim.opt.showcmd = false
 
 vim.opt.showmode = false
