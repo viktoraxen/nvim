@@ -24,9 +24,6 @@ vim.opt.smartcase = true
 
 vim.opt.signcolumn = "auto"
 
--- Show tabline only when multiple tabs are open
-vim.opt.showtabline = 1
-
 vim.opt.updatetime = 250
 -- Displays which-key popup later
 vim.opt.timeoutlen = 1000

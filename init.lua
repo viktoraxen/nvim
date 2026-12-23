@@ -12,6 +12,8 @@ require("statusline")
 
 require("options")
 
+require("tabs").setup()
+
 require("diagnostics")
 
 require("usercommands")

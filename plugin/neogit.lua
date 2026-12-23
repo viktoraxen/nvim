@@ -31,7 +31,15 @@ vim.schedule(function()
     { "<leader>gG", ":Neogit<cr>", desc = "Neogit" },
     { "<leader>gP", ":Neogit push<cr>", desc = "Push" },
     { "<leader>gb", ":Neogit branch<cr>", desc = "Branch" },
-    { "<leader>gc", ":Neogit commit<cr>", desc = "Commit" },
+    {
+      "<leader>gc",
+      function()
+        require("tabs").focus_or("Git: Commit", function()
+          vim.cmd("Neogit commit")
+        end)
+      end,
+      desc = "Commit",
+    },
     { "<leader>gf", ":Neogit fetch<cr>", desc = "Fetch" },
     { "<leader>gl", ":Neogit log<cr>", desc = "Log" },
     { "<leader>gL", ":Neogit log<cr>", desc = "Log" },

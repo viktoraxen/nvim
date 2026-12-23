@@ -23,6 +23,8 @@ vim.schedule(function()
     },
   })
 
+  require("tabs").setup_codediff()
+
   require("which-key").add({
     mode = { "n" },
 
