@@ -1,5 +1,6 @@
 local M = {}
 
+local filetype_display = require("filetype-display")
 local hl = require("highlight-utils")
 
 local mode_map = {
@@ -208,19 +209,19 @@ local function review_component()
 end
 
 local function filetype_component()
-  local ft = vim.bo.filetype
+  local name, icon, icon_hl = filetype_display.get(vim.api.nvim_get_current_buf())
 
-  if ft == "" then
+  if not name then
     return nil
   end
 
-  local ok, icon, hl_group = pcall(MiniIcons.get, "filetype", ft)
+  local text = "%#StlFiletype#" .. name:gsub("%%", "%%%%")
 
-  if ok and icon then
-    return "%#" .. hl_group .. "#" .. icon .. "  %#StlFiletype#" .. ft
+  if icon then
+    return "%#" .. (icon_hl or "StlFiletype") .. "#" .. icon .. "  " .. text
   end
 
-  return "%#StlFiletype#" .. ft
+  return text
 end
 
 local function position_component()
