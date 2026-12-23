@@ -55,7 +55,10 @@ return {
           desc = "Checkout and review in CodeDiff",
           action = function(picker, item)
             picker:close()
-            require("gh-review").review(item)
+
+            if item then
+              require("gh-review").review(item)
+            end
           end,
         },
       },
