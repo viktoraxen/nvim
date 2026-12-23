@@ -1,30 +1,7 @@
 vim.api.nvim_create_autocmd({ "VimEnter", "SessionLoadPost", "DirChanged" }, {
   desc = "Auto-activate virtual environment",
   callback = function()
-    local cwd = vim.fn.getcwd()
-
-    for _, name in ipairs({ ".venv", "venv", "env" }) do
-      local venv_path = cwd .. "/" .. name
-
-      if vim.fn.executable(venv_path .. "/bin/python") == 1 then
-        local old_venv = os.getenv("VIRTUAL_ENV")
-
-        if old_venv == venv_path then
-          return
-        end
-
-        local path = os.getenv("PATH") or ""
-
-        if old_venv then
-          path = path:gsub(vim.pesc(old_venv .. "/bin") .. ":", "")
-        end
-
-        vim.fn.setenv("VIRTUAL_ENV", venv_path)
-        vim.fn.setenv("PATH", venv_path .. "/bin:" .. path)
-
-        return
-      end
-    end
+    require("venv-session").activate()
   end,
 })
 

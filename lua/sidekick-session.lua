@@ -21,26 +21,22 @@ end
 
 ---Shows the agents again.
 function M.after_save()
-  for _, item in ipairs(swapped) do
+  local items = swapped
+  swapped = {}
+  for _, item in ipairs(items) do
     if vim.api.nvim_win_is_valid(item.win) and vim.api.nvim_buf_is_valid(item.buf) then
       set_buf(item.win, item.buf)
       vim.bo[item.buf].buflisted = item.buflisted
     end
   end
-  swapped = {}
 end
 
----Shows placeholders in the Sidekick windows.
-function M.before_save()
-  M.after_save()
-  -- In case saving fails
-  vim.schedule(M.after_save)
+---@param win integer
+local function is_placeholder(win)
+  return vim.startswith(vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(win)), PREFIX)
+end
 
-  local ok, terminal_module = pcall(require, "sidekick.cli.terminal")
-  if not ok then
-    return
-  end
-
+local function show_placeholders(terminal_module)
   for _, terminal in pairs(terminal_module.terminals) do
     if terminal:is_open() and terminal:buf_valid() and not terminal:is_float() then
       local name = PREFIX .. terminal.tool.name .. "/" .. terminal.cwd
@@ -53,6 +49,7 @@ function M.before_save()
       local placeholder = vim.api.nvim_create_buf(false, true)
       vim.api.nvim_buf_set_name(placeholder, name)
       vim.bo[placeholder].bufhidden = "wipe"
+      vim.b[placeholder].keep_in_session = true
       swapped[#swapped + 1] = { win = terminal.win, buf = terminal.buf, buflisted = vim.bo[terminal.buf].buflisted }
       set_buf(terminal.win, placeholder)
     end
@@ -63,13 +60,29 @@ function M.before_save()
   end
 end
 
----@param win integer
-local function is_placeholder(win)
-  return vim.startswith(vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(win)), PREFIX)
+---Shows placeholders in the Sidekick windows.
+function M.before_save()
+  M.after_save()
+
+  local loaded, terminal_module = pcall(require, "sidekick.cli.terminal")
+  if not loaded then
+    return
+  end
+
+  local ok, err = pcall(show_placeholders, terminal_module)
+  if not ok then
+    -- Sidekick's internals have changed. Without its windows the rest can still be saved.
+    for _, win in ipairs(vim.api.nvim_list_wins()) do
+      if vim.w[win].sidekick_session_id and not is_placeholder(win) then
+        pcall(vim.api.nvim_win_close, win, true)
+      end
+    end
+    error("Could not save the Sidekick windows: " .. err, 0)
+  end
 end
 
 ---Closes the agents' terminals. The agents keep running in zellij.
-function M.detach_all()
+function M.leave()
   local ok, terminal_module = pcall(require, "sidekick.cli.terminal")
   if not ok then
     return
@@ -162,18 +175,6 @@ end
 
 function M.setup()
   local group = vim.api.nvim_create_augroup("sidekick_session", { clear = true })
-
-  vim.api.nvim_create_autocmd("SessionWritePre", {
-    group = group,
-    desc = "Save where the Sidekick windows are",
-    callback = M.before_save,
-  })
-
-  vim.api.nvim_create_autocmd("SessionWritePost", {
-    group = group,
-    desc = "Show the agents again after saving a session",
-    callback = M.after_save,
-  })
 
   vim.api.nvim_create_autocmd("SessionLoadPost", {
     group = group,
