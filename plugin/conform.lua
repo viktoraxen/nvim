@@ -15,6 +15,8 @@ vim.schedule(function()
     formatters = {
       stylua = { prepend_args = { "--indent-width", "2", "--indent-type", "spaces" } },
       ktlint = {
+        -- Exits with 1 if some violations can't be corrected, but still formats the rest
+        exit_codes = { 0, 1 },
         append_args = {
           "--editorconfig=" .. vim.fn.expand("~/.config/ktlint/.editorconfig"),
           "--stdin-path",
