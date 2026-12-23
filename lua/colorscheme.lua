@@ -36,10 +36,13 @@ require("islands-dark").setup({
       ["@lsp.type.property.kotlin"] = { link = "@property" },
       -- kotlin-lsp marks every `val` readonly; IntelliJ doesn't color vals as constants
       ["@lsp.mod.readonly.kotlin"] = {},
-      -- KOTLIN_MUTABLE_VARIABLE: `var`s are underlined
-      KotlinMutableVariable = { underline = true, sp = "#84868C" },
     }
   end,
+})
+
+-- KOTLIN_MUTABLE_VARIABLE: `var`s are underlined, in every colorscheme
+require("highlight-utils").set({
+  KotlinMutableVariable = { underline = true, sp = "#84868C" },
 })
 
 -- kotlin-lsp has no "mutable" modifier, so underline variables/properties
