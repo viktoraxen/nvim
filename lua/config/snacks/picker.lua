@@ -32,6 +32,13 @@ require("which-key").add({
     end,
     desc = "Resume",
   },
+  {
+    "<leader>st",
+    function()
+      require("worktree-picker").open()
+    end,
+    desc = "Worktrees",
+  },
 })
 
 return {

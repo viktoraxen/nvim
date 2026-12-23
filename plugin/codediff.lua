@@ -35,12 +35,5 @@ vim.schedule(function()
     { "<leader>gdf", ":CodeDiff file HEAD<cr>", desc = "File - HEAD" },
     { "<leader>gdh", ":CodeDiff history<cr>", desc = "History" },
     { "<leader>gdH", ":CodeDiff history --base WORKING<cr>", desc = "History - WORKING" },
-    {
-      "<leader>gdw",
-      function()
-        require("worktree-picker").open()
-      end,
-      desc = "Worktree",
-    },
   })
 end)
