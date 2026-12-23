@@ -136,9 +136,12 @@ function M.render()
   local current = vim.fn.tabpagenr()
   local parts = {}
   for i, name in ipairs(M.names()) do
-    local hl = i == current and "%#TabLineSel#" or "%#TabLine#"
+    local sel = i == current and "Sel" or ""
     -- %<nr>T makes the label clickable
-    table.insert(parts, ("%s%%%dT  %d %s  "):format(hl, i, i, (name:gsub("%%", "%%%%"))))
+    table.insert(
+      parts,
+      ("%%%dT%%#TabLineNr%s#  %d %%#TabLine%s#%s  "):format(i, sel, i, sel, (name:gsub("%%", "%%%%")))
+    )
   end
   return table.concat(parts) .. "%T%#TabLineFill#"
 end

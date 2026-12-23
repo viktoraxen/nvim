@@ -6,9 +6,19 @@ hl.set({
   SignColumn = { bg = "NONE", update = true },
   Fold = { bg = "NONE", update = true },
 
-  TabLine = { fg = hl.fg("Comment"), bg = "NONE", update = true },
-  TabLineSel = { bg = "NONE", update = true },
-  TabLineFill = { bg = "NONE", update = true },
+  -- A line runs under the whole tabline, and lights up under the current tab
+  TabLine = { fg = hl.fg("Comment"), bg = "NONE", underline = true, sp = hl.fg("WinSeparator"), update = true },
+  TabLineNr = { fg = hl.fg("Comment"), underline = true, sp = hl.fg("WinSeparator") },
+  TabLineSel = {
+    fg = hl.fg("Normal"),
+    bg = "NONE",
+    bold = true,
+    underline = true,
+    sp = hl.fg("Function"),
+    update = true,
+  },
+  TabLineNrSel = { fg = hl.fg("Function"), bold = true, underline = true, sp = hl.fg("Function") },
+  TabLineFill = { bg = "NONE", underline = true, sp = hl.fg("WinSeparator"), update = true },
 
   NormalFloat = { bg = hl.lighten("Normal", 0.98), update = true },
   FloatBorder = { bg = hl.lighten("Normal", 0.98), update = true },
