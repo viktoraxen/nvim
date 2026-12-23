@@ -1,3 +1,6 @@
+-- Not scheduled, since `:restart` can load a session before that
+require("sidekick-session").setup()
+
 vim.schedule(function()
   vim.pack.add({ "https://github.com/folke/sidekick.nvim" })
 

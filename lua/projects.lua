@@ -24,6 +24,9 @@ M.open = function(dir)
     return
   end
 
+  -- The agents belong to the old project. They keep running, and come back with its session.
+  require("sidekick-session").detach_all()
+
   -- Close the old project's files so they don't end up in the new project's session
   vim.cmd("silent! tabonly | silent! only")
   Snacks.bufdelete({ filter = file_buffers(false) })
