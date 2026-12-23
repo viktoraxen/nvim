@@ -1,10 +1,15 @@
----Replaces the filetype and icon of special buffers with something nicer to read.
+---Everything the UI needs to know about special filetypes: what the statusline and the tabs call
+---them, and which of them are side windows or have no winbar.
 local M = {}
 
 ---@class FiletypeDisplay
----@field name string|fun(buf: integer): string
+---@field name? string|fun(buf: integer): string what the statusline shows instead of the filetype
 ---@field icon? string defaults to the mini.icons icon of the filetype
 ---@field hl? string highlight group of the icon, defaults to the mini.icons one
+---@field tab? string what the tabs call a tab with this view, whichever window has focus
+---@field tab_rank? integer the highest one names the tab, 1 by default. With 0 it has to be the main window.
+---@field side? boolean a side window, which never names a tab
+---@field winbar? false hides the winbar
 
 ---The tool running in a sidekick terminal, e.g. "Claude".
 local function sidekick_name(buf)
@@ -23,33 +28,53 @@ local function quickfix_name()
   return vim.fn.win_gettype() == "loclist" and "Location list" or "Quickfix"
 end
 
----By exact filetype.
+---By exact filetype. Fields that are missing here are taken from `M.patterns`.
 ---@type table<string, FiletypeDisplay>
 M.filetypes = {
-  ["neo-tree"] = { name = "Explorer" },
-  ["nvim-pack"] = { name = "Plugins", icon = "󰏖", hl = "MiniIconsAzure" },
-  ["nvim-undotree"] = { name = "Undo tree", icon = "󰕌", hl = "MiniIconsCyan" },
+  ["neo-tree"] = { name = "Explorer", side = true },
+  ["nvim-pack"] = { name = "Plugins", icon = "󰏖", hl = "MiniIconsAzure", tab = "Plugin updates" },
+  ["nvim-undotree"] = { name = "Undo tree", icon = "󰕌", hl = "MiniIconsCyan", side = true },
   checkhealth = { name = "Health" },
-  gitcommit = { name = "Commit message" },
-  gitrebase = { name = "Rebase" },
+  -- plugin/neogit.lua finds the open commit by this tab name
+  gitcommit = { name = "Commit message", tab = "Git: Commit", tab_rank = 2 },
+  gitrebase = { name = "Rebase", tab = "Git: Rebase", tab_rank = 2 },
   help = { name = "Help" },
   man = { name = "Manual" },
   mason = { name = "Mason" },
-  qf = { name = quickfix_name },
-  sidekick_terminal = { name = sidekick_name, icon = "󰚩", hl = "MiniIconsOrange" },
+  NeogitCommitSelectView = { tab = "Git: Select commit" },
+  NeogitGitCommandHistory = { tab = "Git: Command history" },
+  NeogitLogView = { tab = "Git: Log" },
+  NeogitReflogView = { tab = "Git: Reflog" },
+  NeogitRefsView = { tab = "Git: Refs" },
+  NeogitStashView = { tab = "Git: Stashes" },
+  NeogitStatus = { tab = "Git: Status" },
+  qf = { name = quickfix_name, side = true },
+  sidekick_terminal = { name = sidekick_name, icon = "󰚩", hl = "MiniIconsOrange", side = true },
   snacks_input = { name = "Input", icon = "󰏫", hl = "MiniIconsCyan" },
   snacks_notif_history = { name = "Notifications", icon = "󰂚", hl = "MiniIconsYellow" },
 }
 
----By Lua pattern, for plugins with many filetypes. Used if there is no exact match, first match wins.
+---By Lua pattern, for plugins with many filetypes. For each field, the first match that has it wins.
 ---@type { [1]: string, [2]: FiletypeDisplay }[]
 M.patterns = {
-  { "^Neogit", { name = "Neogit" } },
+  { "^Neogit", { name = "Neogit", winbar = false } },
   { "^codediff%-", { name = "Diff", icon = "󰢪", hl = "MiniIconsOrange" } },
   { "^dap%-", { name = "Debugger", icon = "󰃤", hl = "MiniIconsRed" } },
-  { "^neo%-tree", { name = "Explorer", icon = "󰉹", hl = "MiniIconsYellow" } },
+  { "^neo%-tree", { name = "Explorer", icon = "󰉹", hl = "MiniIconsYellow", winbar = false } },
   { "^snacks_picker", { name = "Picker", icon = "󰍉", hl = "MiniIconsAzure" } },
-  { "dashboard", { name = "Dashboard", icon = "󰕮", hl = "MiniIconsAzure" } },
+  { "dashboard", { name = "Dashboard", icon = "󰕮", hl = "MiniIconsAzure", tab = "Dashboard", tab_rank = 0 } },
+  -- Prefixes that only hide the winbar
+  { "^codediff", { winbar = false } },
+  { "^dap", { winbar = false } },
+  { "^dashboard", { winbar = false } },
+  { "^gitcommit", { winbar = false } },
+  { "^help", { winbar = false } },
+  { "^nvim%-pack", { winbar = false } },
+  { "^pager", { winbar = false } },
+  { "^qf", { winbar = false } },
+  { "^sidekick", { winbar = false } },
+  { "^snacks", { winbar = false } },
+  { "^terminal", { winbar = false } },
 }
 
 ---By buftype, if the filetype has no match. Covers buffers without a filetype, such as `:terminal`.
@@ -58,18 +83,41 @@ M.buftypes = {
   terminal = { name = terminal_name, icon = "󰆍", hl = "MiniIconsGreen" },
 }
 
+---The entry of a filetype that sets `field`.
+---@param filetype string
+---@param field string
 ---@return FiletypeDisplay?
-local function find(buf)
-  local filetype = vim.bo[buf].filetype
-  if M.filetypes[filetype] then
-    return M.filetypes[filetype]
+local function find(filetype, field)
+  local exact = M.filetypes[filetype]
+  if exact and exact[field] ~= nil then
+    return exact
   end
   for _, entry in ipairs(M.patterns) do
-    if filetype:find(entry[1]) then
+    if entry[2][field] ~= nil and filetype:find(entry[1]) then
       return entry[2]
     end
   end
-  return M.buftypes[vim.bo[buf].buftype]
+end
+
+---@return boolean
+function M.is_side(filetype)
+  local entry = find(filetype, "side")
+  return entry ~= nil and entry.side == true
+end
+
+---@return boolean
+function M.has_winbar(filetype)
+  local entry = find(filetype, "winbar")
+  return entry == nil or entry.winbar
+end
+
+---@return string? name
+---@return integer? rank see FiletypeDisplay.tab_rank
+function M.get_tab_name(filetype)
+  local entry = find(filetype, "tab")
+  if entry then
+    return entry.tab, entry.tab_rank or 1
+  end
 end
 
 ---What to show as the filetype of a buffer. Regular filetypes are returned as they are.
@@ -78,7 +126,7 @@ end
 ---@return string? hl highlight group of the icon
 function M.get(buf)
   local filetype = vim.bo[buf].filetype
-  local display = find(buf) or { name = filetype }
+  local display = find(filetype, "name") or M.buftypes[vim.bo[buf].buftype] or { name = filetype }
 
   local name = display.name
   if type(name) == "function" then
@@ -90,7 +138,10 @@ function M.get(buf)
 
   local icon, hl = display.icon, display.hl
   if not icon or not hl then
-    local ok, default_icon, default_hl = pcall(MiniIcons.get, "filetype", filetype)
+    -- MiniIcons is a global of mini.nvim, which may not be loaded yet
+    local ok, default_icon, default_hl = pcall(function()
+      return MiniIcons.get("filetype", filetype)
+    end)
     if ok then
       icon, hl = icon or default_icon, hl or default_hl
     end
