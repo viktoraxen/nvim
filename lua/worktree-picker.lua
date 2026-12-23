@@ -1,49 +1,57 @@
+local worktree_changes = require("worktree-changes")
+local worktrees = require("worktrees")
+
 local M = {}
 
 local function notify_error(message)
   Snacks.notify.error(message, { title = "Worktrees" })
 end
 
----All worktrees of the current repo. Git lists the main checkout first.
-local function list_worktrees()
-  local result = vim.system({ "git", "worktree", "list", "--porcelain" }, { text = true }):wait()
-  if result.code ~= 0 then
-    notify_error(vim.trim(result.stderr))
+---The worktrees of the current repo as picker items, which know what worktree to apply changes to.
+local function find_items()
+  local items, err = worktrees.list(vim.fn.getcwd())
+  if not items then
+    notify_error(err)
     return {}
   end
 
-  local current = vim.fs.root(vim.fn.getcwd(), ".git")
-  local items = {}
-  for line in vim.gsplit(result.stdout, "\n") do
-    local path = line:match("^worktree (.+)$")
-    local branch = line:match("^branch refs/heads/(.+)$")
-    local lock_reason = line:match("^locked ?(.*)$")
-    if path then
-      table.insert(items, {
-        path = path,
-        name = vim.fs.basename(path),
-        text = path,
-        main = #items == 0,
-        current = path == current,
-      })
-    elseif branch then
-      items[#items].branch = branch
-      items[#items].text = items[#items].path .. " " .. branch
-    elseif lock_reason then
-      items[#items].locked = true
-      items[#items].lock_reason = lock_reason
-    end
+  local current = vim.iter(items):find(function(item)
+    return item.current
+  end)
+  for _, item in ipairs(items) do
+    item.text = item.path .. " " .. (item.branch or "")
+    item.target = item ~= current and current or nil
   end
   return items
 end
 
-local function count_uncommitted(path)
-  local result = vim.system({ "git", "-C", path, "status", "--porcelain" }, { text = true }):wait()
-  return result.code == 0 and select(2, result.stdout:gsub("\n", "")) or 0
-end
+-- The functions below use parts of Snacks that aren't documented, so look here first if the picker
+-- breaks after an update.
 
 local function redraw(picker)
   picker.list:update({ force = true })
+end
+
+---Renders the preview again if it still shows the item.
+local function redraw_preview(picker, item)
+  if not picker.closed and picker.preview.item == item then
+    picker.preview:show(picker, { force = true })
+    picker:update_titles()
+  end
+end
+
+local function show_message(preview, message, hl)
+  preview:reset()
+  preview:minimal()
+  preview:set_lines({ message })
+  local buf = preview.win.buf
+  vim.api.nvim_buf_set_extmark(buf, preview:ns(), 0, 0, { end_row = vim.api.nvim_buf_line_count(buf), hl_group = hl })
+end
+
+local function show_diff(ctx, diff, title)
+  ctx.item.diff = diff
+  Snacks.picker.preview.diff(ctx)
+  ctx.preview:set_title(title)
 end
 
 ---The worktree waiting for a second <c-x>, if any.
@@ -64,35 +72,22 @@ local function disarm(picker)
   return item ~= nil
 end
 
-local function remove_worktree(picker, item)
-  local cmd = { "git", "worktree", "remove" }
-  if item.locked then
-    -- Git wants --force twice for a locked worktree
-    vim.list_extend(cmd, { "--force", "--force" })
-  elseif item.uncommitted > 0 then
-    table.insert(cmd, "--force")
-  end
-  table.insert(cmd, item.path)
-
+local function remove_worktree(picker, item, risks)
   item.armed = false
   item.removing = true
   redraw(picker)
 
-  vim.system(
-    cmd,
-    { text = true },
-    vim.schedule_wrap(function(result)
-      item.removing = false
-      if result.code == 0 then
-        Snacks.notify("Removed worktree `" .. item.name .. "`", { title = "Worktrees" })
-      else
-        notify_error(vim.trim(result.stderr))
-      end
-      if not picker.closed then
-        picker:refresh()
-      end
-    end)
-  )
+  worktrees.remove(item, risks, function(err)
+    item.removing = false
+    if err then
+      notify_error(err)
+    else
+      Snacks.notify("Removed worktree `" .. item.name .. "`", { title = "Worktrees" })
+    end
+    if not picker.closed then
+      picker:refresh()
+    end
+  end)
 end
 
 ---The first press arms the removal and shows what would be lost, the second one removes.
@@ -100,25 +95,25 @@ local function arm_or_remove(picker, item)
   if not item or item.removing then
     return
   end
-  if item.main then
-    notify_error("Cannot remove the main checkout")
-    return
-  end
-  if item.current then
-    notify_error("Cannot remove the worktree nvim is in")
+
+  local risks, err = worktrees.check(item)
+  if not risks then
+    disarm(picker)
+    notify_error(err)
     return
   end
 
-  local uncommitted = count_uncommitted(item.path)
-  -- Ask again if files changed since the warning was shown
-  if item.armed and item.uncommitted == uncommitted then
-    remove_worktree(picker, item)
+  if item.armed and item.risks.state == risks.state then
+    remove_worktree(picker, item, risks)
     return
+  end
+  if item.armed then
+    Snacks.notify.warn("`" .. item.name .. "` just changed, <c-x> again to remove", { title = "Worktrees" })
   end
 
   disarm(picker)
   item.armed = true
-  item.uncommitted = uncommitted
+  item.risks = risks
   redraw(picker)
 end
 
@@ -154,57 +149,32 @@ local function diff_worktree(picker, item)
   end
 end
 
----The worktree nvim is in, even if the search has filtered it out.
-local function find_current(picker)
-  for _, item in ipairs(picker.finder.items) do
-    if item.current then
-      return item
-    end
-  end
-end
-
-local function load_changes(picker, item, target)
+local function load_changes(picker, item)
   item.loading = true
-  require("worktree-changes").load(item.path, target.path, function(changes, err)
+  worktree_changes.load(item, item.target, function(changes, err)
     item.loading = false
     item.changes = changes
     item.changes_error = err
-    if not picker.closed and picker.preview.item == item then
-      picker.preview:show(picker, { force = true })
-      picker:update_titles()
-    end
+    redraw_preview(picker, item)
   end)
-end
-
-local function show_message(preview, message, hl)
-  preview:reset()
-  preview:minimal()
-  preview:set_lines({ message })
-  local buf = preview.win.buf
-  vim.api.nvim_buf_set_extmark(buf, preview:ns(), 0, 0, { end_row = vim.api.nvim_buf_line_count(buf), hl_group = hl })
 end
 
 ---Shows the diff that <a-a> applies to the current worktree.
 local function preview_changes(ctx)
   local item = ctx.item
-  local target = find_current(ctx.picker)
+  local target = item.target
   local changes = item.changes
 
-  if changes and changes.patch ~= "" then
-    item.diff = changes.patch
-    Snacks.picker.preview.diff(ctx)
-    ctx.preview:set_title("Changes to apply to " .. (target.branch or target.name))
-    return
-  end
-
-  if not target or item.current then
+  if item.current then
     show_message(ctx.preview, "Nvim is in this worktree", "Comment")
+  elseif not target then
+    show_message(ctx.preview, "Nvim isn't in a worktree to apply changes to", "Comment")
   elseif item.changes_error then
     show_message(ctx.preview, item.changes_error, "DiagnosticError")
   elseif not changes then
     show_message(ctx.preview, "Loading changes...", "Comment")
     if not item.loading then
-      load_changes(ctx.picker, item, target)
+      load_changes(ctx.picker, item)
     end
   elseif #changes.conflicts > 0 then
     show_message(
@@ -212,139 +182,154 @@ local function preview_changes(ctx)
       "Cannot apply, conflicts in:\n" .. table.concat(changes.conflicts, "\n"),
       "DiagnosticWarn"
     )
+  elseif changes.patch ~= "" then
+    local skipped = #changes.submodules > 0 and ", except submodules" or ""
+    show_diff(ctx, changes.patch, "Changes to apply to " .. (target.branch or target.name) .. skipped)
+  elseif #changes.submodules > 0 then
+    show_message(
+      ctx.preview,
+      "Only submodules changed, which can't be applied:\n" .. table.concat(changes.submodules, "\n"),
+      "DiagnosticWarn"
+    )
   else
     show_message(ctx.preview, "No changes to apply", "Comment")
   end
 end
 
-local function has_unsaved_files(dir)
-  return vim.iter(vim.api.nvim_list_bufs()):any(function(buf)
-    return vim.bo[buf].modified
-      and vim.bo[buf].buftype == ""
-      and vim.fs.relpath(dir, vim.api.nvim_buf_get_name(buf)) ~= nil
-  end)
-end
-
 ---Applies exactly the previewed diff to the current worktree, as unstaged changes.
 local function apply_changes(picker, item)
-  local target = find_current(picker)
-  if not item or not target or item.current or item.applying then
+  local target = item and item.target
+  if not target or item.applying then
     return
   end
-  if not item.changes then
+  local changes = item.changes
+  if not changes then
     notify_error(item.changes_error or "The changes are still loading")
     return
   end
-  if #item.changes.conflicts > 0 then
+  if #changes.conflicts > 0 then
     notify_error("Cannot apply `" .. item.name .. "`, it has conflicts")
     return
   end
-  if item.changes.patch == "" then
-    Snacks.notify("No changes to apply", { title = "Worktrees" })
+  local skipped = #changes.submodules > 0
+      and "\nSubmodules can't be applied: " .. table.concat(changes.submodules, ", ")
+    or ""
+  if changes.patch == "" then
+    Snacks.notify("No changes to apply" .. skipped, { title = "Worktrees" })
     return
   end
-  if has_unsaved_files(target.path) then
-    notify_error("Save your files before applying")
-    return
+  for _, worktree in ipairs({ item, target }) do
+    local unsaved = worktrees.find_unsaved(worktree)
+    if unsaved then
+      notify_error(("Save `%s` in `%s` before applying"):format(unsaved, worktree.name))
+      return
+    end
   end
 
   item.applying = true
-  require("worktree-changes").apply(item.changes.patch, target.path, function(err)
+  worktree_changes.apply(changes.patch, target, function(err)
     item.applying = false
     if err then
-      notify_error("Nothing was applied:\n" .. err)
+      notify_error(err)
     else
-      Snacks.notify(("Applied `%s` to `%s`"):format(item.name, target.branch or target.name), { title = "Worktrees" })
-      vim.cmd.checktime()
+      local message = ("Applied `%s` to `%s`"):format(item.name, target.branch or target.name)
+      Snacks.notify(message .. skipped, { title = "Worktrees" })
     end
+    -- Also after an error, since some files may have changed
+    vim.cmd.checktime()
     if not picker.closed then
       picker:refresh()
     end
   end)
 end
 
+local function count(number, noun)
+  return ("%d %s%s"):format(number, noun, number == 1 and "" or "s")
+end
+
 ---What removing the worktree would override or lose. The list can be narrow, so the risks come first.
-local function removal_warning(item)
-  local risks = {}
-  if item.uncommitted > 0 then
-    table.insert(risks, ("LOSES %d files"):format(item.uncommitted))
+local function format_risks(risks)
+  local lost = {}
+  if risks.files > 0 then
+    table.insert(lost, count(risks.files, "file"))
   end
-  if item.locked then
-    table.insert(risks, "LOCKED")
+  if risks.commits > 0 then
+    table.insert(lost, count(risks.commits, "commit"))
   end
-  if #risks == 0 then
-    return nil
+
+  local warnings = {}
+  if #lost > 0 then
+    table.insert(warnings, "LOSES " .. table.concat(lost, " + "))
   end
-  local reason = item.locked and item.lock_reason ~= "" and " (" .. item.lock_reason .. ")" or ""
-  return table.concat(risks, ", ") .. ", <c-x> again" .. reason
+  if risks.lock_reason then
+    table.insert(warnings, "LOCKED")
+  end
+
+  local notes = {}
+  if (risks.lock_reason or "") ~= "" then
+    table.insert(notes, risks.lock_reason)
+  end
+  if risks.ignored > 0 then
+    table.insert(notes, risks.ignored .. " ignored")
+  end
+  local note = #notes > 0 and " (" .. table.concat(notes, ", ") .. ")" or ""
+
+  if #warnings == 0 then
+    return { "<c-x> again to remove" .. note, "DiagnosticWarn" }
+  end
+  return { table.concat(warnings, ", ") .. ", <c-x> again" .. note, "DiagnosticError" }
 end
 
 local function format_worktree(item)
-  local branch = item.branch or "detached"
-  local status = { branch .. (item.locked and " (locked)" or ""), "SnacksPickerComment" }
+  local status = { (item.branch or "detached") .. (item.lock_reason and " (locked)" or ""), "SnacksPickerComment" }
   if item.removing then
     status = { "removing...", "DiagnosticWarn" }
-  elseif item.armed and removal_warning(item) then
-    status = { removal_warning(item), "DiagnosticError" }
   elseif item.armed then
-    status = { "<c-x> again to remove", "DiagnosticWarn" }
+    status = format_risks(item.risks)
   end
   return { { item.current and "● " or "  ", "DiagnosticOk" }, { item.name }, { " " }, status }
 end
 
----Lists the keys and what they do, shown below the preview.
-local function keys_footer()
-  local footer = {}
-  for _, hint in ipairs({
-    { "<cr>", "switch" },
-    { "<a-a>", "apply" },
-    { "<a-d>", "diff" },
-    { "<c-x>", "remove" },
-  }) do
-    vim.list_extend(footer, {
-      { " " .. hint[1] .. " ", "SnacksFooterKey" },
-      { hint[2] .. " ", "SnacksPickerComment" },
-    })
-  end
-  return footer
-end
+---Everything the picker's keys do. Those with a label are listed below the preview.
+local mappings = {
+  { key = "<CR>", label = "switch", desc = "Switch to worktree", name = "worktree_switch", run = switch_to_worktree },
+  { key = "<a-a>", label = "apply", desc = "Apply to current worktree", name = "worktree_apply", run = apply_changes },
+  { key = "<a-d>", label = "diff", desc = "Open in CodeDiff", name = "worktree_diff", run = diff_worktree },
+  { key = "<c-x>", label = "remove", desc = "Remove worktree", name = "worktree_remove", run = arm_or_remove },
+  { key = "<Esc>", desc = "Cancel", name = "worktree_escape", run = disarm_or_escape },
+}
 
 ---Pick a worktree. <CR> switches nvim to it, <a-a> applies the previewed changes to the current
 ---worktree and <a-d> opens it in CodeDiff. <c-x> twice removes it but keeps its branch, <Esc> or
 ---moving to another worktree after the first <c-x> cancels.
 function M.open()
-  local keys = {
-    ["<a-a>"] = { "worktree_apply", mode = { "n", "i" }, desc = "Apply to current worktree" },
-    ["<a-d>"] = { "worktree_diff", mode = { "n", "i" }, desc = "Open in CodeDiff" },
-    ["<c-x>"] = { "worktree_remove", mode = { "n", "i" }, desc = "Remove worktree" },
-    ["<Esc>"] = { "worktree_escape", mode = { "n", "i" }, desc = "Cancel" },
-  }
+  local actions, keys, footer = {}, {}, {}
+  for _, mapping in ipairs(mappings) do
+    actions[mapping.name] = mapping.run
+    keys[mapping.key] = { mapping.name, mode = { "n", "i" }, desc = mapping.desc }
+    if mapping.label then
+      table.insert(footer, { " " .. mapping.key:lower() .. " ", "SnacksFooterKey" })
+      table.insert(footer, { mapping.label .. " ", "SnacksPickerComment" })
+    end
+  end
 
   Snacks.picker.pick({
     title = "Worktrees",
-    finder = list_worktrees,
+    finder = find_items,
     format = format_worktree,
     preview = preview_changes,
-    confirm = switch_to_worktree,
+    confirm = "worktree_switch",
     on_change = function(picker, item)
       if find_armed(picker) ~= item then
         disarm(picker)
       end
     end,
-    actions = {
-      worktree_apply = apply_changes,
-      worktree_diff = diff_worktree,
-      worktree_remove = arm_or_remove,
-      worktree_escape = disarm_or_escape,
-    },
+    actions = actions,
     win = {
       input = { keys = keys },
       list = { keys = keys },
-      preview = {
-        footer = keys_footer(),
-        -- The footer should hold true when the preview is focused too
-        keys = vim.tbl_extend("force", { ["<CR>"] = "confirm" }, keys),
-      },
+      -- The footer should hold true when the preview is focused too
+      preview = { keys = keys, footer = footer },
     },
   })
 end
