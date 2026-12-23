@@ -4,6 +4,10 @@
 # The staged version of each file is formatted, so a partially staged file
 # only gets its staged hunks committed. The working tree copy is updated too
 # when it has no unstaged changes, so the commit doesn't leave a diff behind.
+#
+# `git commit <path>` commits from a temporary index, and the real one can't be
+# updated from here. Then only the working tree is formatted and the commit is
+# stopped, since the real index would be left with the unformatted version.
 
 set -euo pipefail
 
@@ -25,20 +29,28 @@ format() {
   esac
 }
 
+partial_commit=false
+case "${GIT_INDEX_FILE:-}" in
+  */next-index-* | next-index-*) partial_commit=true ;;
+esac
+
 status=0
 
 while IFS= read -r -d '' file; do
   tool=$(tool_for "$file")
   [ -n "$tool" ] || continue
 
+  staged=$(git --literal-pathspecs ls-files -s -- "$file")
+  mode=${staged%% *}
+  old_blob=$(echo "$staged" | cut -d' ' -f2)
+
+  # Only regular files: the content of a symlink is its target
+  [[ $mode == 100* ]] || continue
+
   if ! command -v "$tool" >/dev/null; then
     echo "pre-commit: $tool not found, skipping $file" >&2
     continue
   fi
-
-  staged=$(git ls-files -s -- "$file")
-  mode=${staged%% *}
-  old_blob=$(echo "$staged" | cut -d' ' -f2)
 
   if ! formatted=$(git cat-file blob "$old_blob" | format "$file"); then
     echo "pre-commit: $tool failed on $file" >&2
@@ -46,12 +58,19 @@ while IFS= read -r -d '' file; do
     continue
   fi
 
-  new_blob=$(printf '%s\n' "$formatted" | git hash-object -w --stdin --path "$file")
+  # $(...) strips the last newline, which an empty file doesn't have
+  new_blob=$(printf '%s' "${formatted:+$formatted$'\n'}" | git hash-object -w --stdin --path "$file")
   [ "$new_blob" = "$old_blob" ] && continue
 
   # Only touch the working tree if it matches what was staged
   if [ "$(git hash-object --path "$file" -- "$file")" = "$old_blob" ]; then
     git cat-file blob "$new_blob" >"$file"
+  fi
+
+  if $partial_commit; then
+    echo "pre-commit: $file was not formatted, run the commit again" >&2
+    status=1
+    continue
   fi
 
   git update-index --cacheinfo "$mode,$new_blob,$file"
