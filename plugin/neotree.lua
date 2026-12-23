@@ -126,7 +126,11 @@ vim.schedule(function()
   -- - snacks_input floats open with noautocmd, so we wrap vim.ui.input to
   --   restore the cursor before the input and re-hide it in the callback
 
-  vim.api.nvim_set_hl(0, "HiddenCursor", { blend = 100, nocombine = true })
+  local hl = require("highlight-utils")
+
+  hl.set({
+    HiddenCursor = { blend = 100, nocombine = true },
+  })
 
   local saved_guicursor = vim.o.guicursor
   local cursor_hidden = false
@@ -153,9 +157,6 @@ vim.schedule(function()
       hide_cursor()
     else
       show_cursor()
-      if vim.wo.cursorline then
-        vim.wo.cursorline = false
-      end
     end
   end
 
@@ -220,8 +221,6 @@ vim.schedule(function()
     { "<leader>e", neo_tree, desc = "Neo-tree" },
     { "<leader>E", neo_tree_solid, desc = "Neo-tree (Solid)" },
   })
-
-  local hl = require("highlight-utils")
 
   hl.link({
     NeoTreeNormal = "Normal",
