@@ -1,27 +1,10 @@
 ---Names every tab after what it shows and makes sure the same view is never open in two tabs.
 local M = {}
 
----Views that take over a tab, by filetype. The first match names the tab, whichever window has focus.
-local VIEWS = {
-  { "gitcommit", "Git: Commit" },
-  { "gitrebase", "Git: Rebase" },
-  { "NeogitStatus", "Git: Status" },
-  { "NeogitLogView", "Git: Log" },
-  { "NeogitReflogView", "Git: Reflog" },
-  { "NeogitRefsView", "Git: Refs" },
-  { "NeogitStashView", "Git: Stashes" },
-  { "NeogitCommitSelectView", "Git: Select commit" },
-  { "NeogitGitCommandHistory", "Git: Command history" },
-  { "nvim-pack", "Plugin updates" },
-}
+local filetype_display = require("filetype-display")
 
----Side windows never name a tab.
-local SIDE_FILETYPES = {
-  ["neo-tree"] = true,
-  ["nvim-undotree"] = true,
-  sidekick_terminal = true,
-  qf = true,
-}
+---Longer names are cut off.
+local MAX_NAME_WIDTH = 40
 
 ---Tab -> the last focused window that is not a side window.
 local main_wins = {}
@@ -30,8 +13,12 @@ local function is_split(win)
   return vim.api.nvim_win_get_config(win).relative == ""
 end
 
+local function get_filetype(win)
+  return vim.bo[vim.api.nvim_win_get_buf(win)].filetype
+end
+
 local function is_main_win(win)
-  return is_split(win) and not SIDE_FILETYPES[vim.bo[vim.api.nvim_win_get_buf(win)].filetype]
+  return is_split(win) and not filetype_display.is_side(get_filetype(win))
 end
 
 ---The window that a tab is about.
@@ -50,22 +37,23 @@ local function get_main_win(tab)
   return vim.iter(vim.api.nvim_tabpage_list_wins(tab)):find(is_main_win) or current
 end
 
+---The name of the view that takes over the tab, if any. Floats come and go, so they never do.
 local function get_view_name(tab)
-  local filetypes = {}
+  local best_name, best_rank = nil, 0
   for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
-    filetypes[vim.bo[vim.api.nvim_win_get_buf(win)].filetype] = true
-  end
-  for _, view in ipairs(VIEWS) do
-    if filetypes[view[1]] then
-      return view[2]
+    if is_split(win) then
+      local name, rank = filetype_display.get_tab_name(get_filetype(win))
+      if name and rank > best_rank then
+        best_name, best_rank = name, rank
+      end
     end
   end
+  return best_name
 end
 
 ---@return string name, string? path set if the tab shows a file
 local function get_buffer_name(buf)
   local name = vim.api.nvim_buf_get_name(buf)
-  local filetype = vim.bo[buf].filetype
   local buftype = vim.bo[buf].buftype
 
   local gh_type, gh_number = name:match("^gh://[^/]+/[^/]+/([^/]+)/(%d+)")
@@ -78,8 +66,9 @@ local function get_buffer_name(buf)
   if buftype == "terminal" then
     return "Terminal"
   end
-  if filetype:find("dashboard", 1, true) then
-    return "Dashboard"
+  local view = filetype_display.get_tab_name(vim.bo[buf].filetype)
+  if view then
+    return view
   end
   if name == "" then
     return "Empty"
@@ -88,15 +77,16 @@ local function get_buffer_name(buf)
 end
 
 ---The name of a tab, and the path of its file if that is what it shows.
+---A plugin integration can name a tab by setting `vim.t.tab_name`.
 ---@return string name, string? path
 local function get_name(tab)
   local pr = vim.t[tab].gh_review
   if pr then
     return ("PR #%d: Diff"):format(pr.number)
   end
-  local diff = vim.t[tab].diff_view
-  if diff then
-    return diff.name
+  local name = vim.t[tab].tab_name
+  if name then
+    return tostring(name)
   end
   local view = get_view_name(tab)
   if view then
@@ -105,13 +95,41 @@ local function get_name(tab)
   return get_buffer_name(vim.api.nvim_win_get_buf(get_main_win(tab)))
 end
 
----Names of all tabs. Files with the same name also get their directory.
+---Like `get_name`, but never throws: Neovim removes a tabline that does.
+local function get_safe_name(tab)
+  local ok, name, path = pcall(get_name, tab)
+  if ok then
+    return name, path
+  end
+  ok, name = pcall(get_buffer_name, vim.api.nvim_win_get_buf(vim.api.nvim_tabpage_get_win(tab)))
+  return ok and name or "?"
+end
+
+---Adds the closest directory that tells `path` apart from the other paths, which have the same file name.
+---@param path string
+---@param paths table<string, true>
+local function add_directory(path, paths)
+  local parts = vim.split(path, "/", { plain = true })
+  local function is_unique(depth)
+    local suffix = "/" .. table.concat(parts, "/", #parts - depth)
+    return not vim.iter(pairs(paths)):any(function(other)
+      return other ~= path and vim.endswith("/" .. other, suffix)
+    end)
+  end
+
+  local depth = 1
+  while depth < #parts - 1 and not is_unique(depth) do
+    depth = depth + 1
+  end
+  return parts[#parts - depth] .. (depth > 1 and "/…/" or "/") .. parts[#parts]
+end
+
+---Names of all tabs. Files with the same name also get a directory.
 function M.names()
-  local tabs = vim.iter(vim.api.nvim_list_tabpages()):map(function(tab)
-    local name, path = get_name(tab)
+  local tabs = vim.tbl_map(function(tab)
+    local name, path = get_safe_name(tab)
     return { name = name, path = path }
-  end)
-  tabs = tabs:totable()
+  end, vim.api.nvim_list_tabpages())
 
   local paths = {}
   for _, tab in ipairs(tabs) do
@@ -121,229 +139,91 @@ function M.names()
     end
   end
 
-  return vim
-    .iter(tabs)
-    :map(function(tab)
-      if tab.path and vim.tbl_count(paths[tab.name]) > 1 then
-        return vim.fs.basename(vim.fs.dirname(tab.path)) .. "/" .. tab.name
-      end
-      return tab.name
-    end)
-    :totable()
+  return vim.tbl_map(function(tab)
+    if tab.path and vim.tbl_count(paths[tab.name]) > 1 then
+      return add_directory(tab.path, paths[tab.name])
+    end
+    return tab.name
+  end, tabs)
+end
+
+---@param name string
+---@param width integer
+local function truncate(name, width)
+  if vim.api.nvim_strwidth(name) <= width then
+    return name
+  end
+  local length = vim.fn.strchars(name)
+  repeat
+    length = length - 1
+    name = vim.fn.strcharpart(name, 0, length)
+  until length <= 0 or vim.api.nvim_strwidth(name) < width
+  return name .. "…"
+end
+
+---The tabs around the current one that fit in the tabline.
+---@param widths integer[] of the labels
+---@param current integer
+---@return integer first, integer last
+local function get_visible_range(widths, current)
+  local available = vim.o.columns
+  if vim.iter(widths):fold(0, function(sum, width)
+    return sum + width
+  end) <= available then
+    return 1, #widths
+  end
+
+  local first, last = current, current
+  local used = widths[current] + 4 -- the arrows
+  while true do
+    if widths[last + 1] and used + widths[last + 1] <= available then
+      last = last + 1
+      used = used + widths[last]
+    elseif widths[first - 1] and used + widths[first - 1] <= available then
+      first = first - 1
+      used = used + widths[first]
+    else
+      return first, last
+    end
+  end
 end
 
 function M.render()
   local current = vim.fn.tabpagenr()
-  local parts = {}
+  -- Leaves room for the number and the arrows in a narrow window
+  local max_width = math.max(1, math.min(MAX_NAME_WIDTH, vim.o.columns - 12))
+  local names, widths = {}, {}
   for i, name in ipairs(M.names()) do
+    names[i] = truncate(name, max_width)
+    widths[i] = vim.api.nvim_strwidth(("  %d %s  "):format(i, names[i]))
+  end
+
+  local first, last = get_visible_range(widths, current)
+  local parts = {}
+  -- %<nr>T makes the text clickable, the arrows lead to the closest hidden tab
+  if first > 1 then
+    table.insert(parts, ("%%%dT%%#TabLineNr#‹ "):format(first - 1))
+  end
+  for i = first, last do
     local sel = i == current and "Sel" or ""
-    -- %<nr>T makes the label clickable
-    table.insert(
-      parts,
-      ("%%%dT%%#TabLineNr%s#  %d %%#TabLine%s#%s  "):format(i, sel, i, sel, (name:gsub("%%", "%%%%")))
-    )
+    local name = names[i]:gsub("%%", "%%%%")
+    table.insert(parts, ("%%%dT%%#TabLineNr%s#  %d %%#TabLine%s#%s  "):format(i, sel, i, sel, name))
+  end
+  if last < #names then
+    table.insert(parts, ("%%%dT%%#TabLineNr# ›"):format(last + 1))
   end
   return table.concat(parts) .. "%T%#TabLineFill#"
 end
 
----Switches to the first tab that `matches`.
----@param matches fun(tab: integer): boolean?
----@return integer? tab
-local function focus_tab(matches)
-  local tab = vim.iter(vim.api.nvim_list_tabpages()):find(matches)
-  if tab then
-    vim.api.nvim_set_current_tabpage(tab)
-  end
-  return tab
-end
-
 ---Switches to the tab with this name if there is one, otherwise calls `open`.
 function M.focus_or(name, open)
-  if not focus_tab(function(tab)
-    return get_name(tab) == name
-  end) then
-    open()
-  end
-end
-
-local function shorten_revision(revision)
-  local hash, suffix = revision:match("^(%x+)(%^?)$")
-  if hash and #hash >= 8 then
-    return hash:sub(1, 7) .. suffix
-  end
-  return revision
-end
-
----What a history or explorer shows besides its default, e.g. a range or a file.
-local function join_details(title, details)
-  return #details > 0 and title .. ": " .. table.concat(details, ", ") or title
-end
-
----@param config SessionConfig
-local function name_history(config)
-  local data = config.panel.data
-  local details = {}
-  if data.file_path then
-    local lines = data.line_range and (":%d-%d"):format(data.line_range[1], data.line_range[2]) or ""
-    table.insert(details, vim.fs.basename(data.file_path) .. lines)
-  end
-  if data.range and data.range ~= "" then
-    table.insert(details, data.range)
-  end
-  if data.base_revision then
-    table.insert(details, "vs " .. data.base_revision)
-  end
-  if data.reverse then
-    table.insert(details, "reversed")
-  end
-  return join_details("History", details)
-end
-
----The revisions as the user typed them, if known.
----@param config SessionConfig
-local function get_revisions(config)
-  local source = config.source_revisions or (config.panel and config.panel.data.source_revisions) or {}
-  return source.original or config.original_revision, source.modified or config.modified_revision
-end
-
-local function name_revisions(original, modified)
-  if not original then
-    return "Current"
-  end
-  if modified == ":0" then
-    return original == "HEAD" and "Staged" or "Staged vs " .. shorten_revision(original)
-  end
-  if not modified or modified == "WORKING" then
-    return shorten_revision(original)
-  end
-  if original == modified .. "^" then
-    return "Commit " .. shorten_revision(modified)
-  end
-  return shorten_revision(original) .. ".." .. shorten_revision(modified)
-end
-
----@param config SessionConfig
-local function name_diff(config)
-  local original_path = config.original.absolute or config.original.relative or ""
-  local modified_path = config.modified.absolute or config.modified.relative or ""
-  local original, modified = get_revisions(config)
-
-  if config.panel and config.panel.name == "history" then
-    return name_history(config)
-  end
-  if config.conflict then
-    return "Merge: " .. vim.fs.basename(modified_path)
-  end
-  if not config.git_root then
-    return ("Diff: %s ↔ %s"):format(vim.fs.basename(original_path), vim.fs.basename(modified_path))
-  end
-  if not config.panel then
-    return ("Diff: %s (%s)"):format(vim.fs.basename(modified_path), name_revisions(original, modified))
-  end
-
-  local details = { name_revisions(original, modified) }
-  vim.list_extend(details, config.panel.data.pathspec or {})
-  return join_details("Diff", details)
-end
-
-local function real_path(path)
-  return path and (vim.uv.fs_realpath(path) or path)
-end
-
----Two diffs with the same key show the same thing.
----@param config SessionConfig
-local function get_diff_key(config)
-  local data = config.panel and config.panel.data or {}
-  local original, modified = get_revisions(config)
-  return vim.inspect({
-    panel = config.panel and config.panel.name,
-    conflict = config.conflict,
-    root = real_path(config.git_root),
-    original = original,
-    modified = modified,
-    original_path = config.original.absolute or config.original.relative,
-    modified_path = config.modified.absolute or config.modified.relative,
-    pathspec = data.pathspec,
-    range = data.range,
-    file = data.file_path,
-    base = data.base_revision,
-    lines = data.line_range,
-    reverse = data.reverse,
-  })
-end
-
----Diffs of another repo or worktree than the one nvim is in also get its name.
-local function add_repo_name(name, root)
-  local cwd_root = vim.fs.root(vim.fn.getcwd(), ".git")
-  if root and real_path(root) ~= real_path(cwd_root) then
-    return ("%s [%s]"):format(name, vim.fs.basename(root))
-  end
-  return name
-end
-
----Updates an already open diff, as if it had just been opened.
-local function reuse_diff(tab, config, select_file)
-  local codediff = require("codediff")
-  local session = codediff.get_session(tab)
-  if not session then
-    return -- still loading
-  end
-
-  local file = config.panel and config.panel.data.focus_file
-  require("codediff.ui.refresh").request(tab, { full = true }, function()
-    if select_file and file and vim.api.nvim_tabpage_is_valid(tab) then
-      codediff.select_file(file, { tabpage = tab })
-    end
+  local tab = vim.iter(vim.api.nvim_list_tabpages()):find(function(tab)
+    return get_safe_name(tab) == name
   end)
-  -- Lets gh-review know which PR the tab shows
-  vim.api.nvim_exec_autocmds("User", {
-    pattern = "CodeDiffOpen",
-    modeline = false,
-    data = { tabpage = tab, mode = session.mode },
-  })
-end
-
----Every CodeDiff view goes through `view.create`: the command, Neogit's diffs and PR reviews.
-function M.setup_codediff()
-  local view = require("codediff.ui.view")
-  local commands = require("codediff.commands")
-
-  local create = view.create
-  view.create = function(config, filetype, on_ready)
-    local key = get_diff_key(config)
-    -- In Neogit the file under the cursor was asked for, elsewhere it is just the file being edited
-    local select_file = vim.bo.filetype:find("^Neogit") ~= nil
-
-    -- Callers that wait for the view need a new one
-    local tab = not on_ready
-      and focus_tab(function(tab)
-        local diff = vim.t[tab].diff_view
-        return diff and diff.key == key
-      end)
-    if tab then
-      reuse_diff(tab, config, select_file)
-      return
-    end
-
-    local result = create(config, filetype, on_ready)
-    vim.t.diff_view = {
-      key = key,
-      name = add_repo_name(name_diff(config), config.git_root),
-      current = config.panel ~= nil and config.panel.name == "explorer" and get_revisions(config) == nil,
-    }
-    vim.cmd.redrawtabline()
-    return result
-  end
-
-  -- A bare :CodeDiff closes the diff it is run from. Only do that for the current changes, from any
-  -- other diff it should open or switch to them.
-  local run = commands.vscode_diff
-  commands.vscode_diff = function(opts)
-    local diff = vim.t.diff_view
-    if #(opts.fargs or {}) == 0 and diff and not diff.current then
-      opts = vim.tbl_extend("force", opts, { fargs = { "--" } })
-    end
-    return run(opts)
+  if tab then
+    vim.api.nvim_set_current_tabpage(tab)
+  else
+    open()
   end
 end
 
@@ -352,33 +232,41 @@ local function is_reusable(buf)
   return vim.api.nvim_buf_get_name(buf) ~= "" and (buftype == "" or buftype == "help" or buftype == "acwrite")
 end
 
----Closes a new tab again if another tab already shows its file, and switches to that one.
+---Whether a plugin decides what the tab is about.
+local function is_plugin_tab(tab)
+  return vim.t[tab].tab_name ~= nil or vim.t[tab].gh_review ~= nil
+end
+
+---Closes a new tab again if another tab already shows its file. Switches to that one, unless the new tab
+---was left already, as when several are opened at once.
 ---@param new_tab integer
 ---@param previous_buf integer the buffer the tab was opened from
 local function merge_duplicate(new_tab, previous_buf)
-  if not vim.api.nvim_tabpage_is_valid(new_tab) or vim.api.nvim_get_current_tabpage() ~= new_tab then
+  if not vim.api.nvim_tabpage_is_valid(new_tab) then
     return
   end
   local wins = vim.tbl_filter(is_split, vim.api.nvim_tabpage_list_wins(new_tab))
   local buf = vim.api.nvim_win_get_buf(wins[1])
   -- Opening the same buffer again is on purpose, e.g. :tab split
-  if #wins > 1 or vim.t[new_tab].diff_view or buf == previous_buf or not is_reusable(buf) then
+  if #wins > 1 or is_plugin_tab(new_tab) or buf == previous_buf or not is_reusable(buf) then
     return
   end
 
-  local cursor = vim.api.nvim_win_get_cursor(wins[1])
   local tab = vim.iter(vim.api.nvim_list_tabpages()):find(function(tab)
-    return tab ~= new_tab and not vim.t[tab].diff_view and vim.api.nvim_win_get_buf(get_main_win(tab)) == buf
+    return tab ~= new_tab and not is_plugin_tab(tab) and vim.api.nvim_win_get_buf(get_main_win(tab)) == buf
   end)
   if not tab then
     return
   end
 
-  local win = get_main_win(tab)
-  vim.api.nvim_set_current_tabpage(tab)
-  vim.api.nvim_set_current_win(win)
+  if vim.api.nvim_get_current_tabpage() == new_tab then
+    local cursor = vim.api.nvim_win_get_cursor(wins[1])
+    local win = get_main_win(tab)
+    vim.api.nvim_set_current_tabpage(tab)
+    vim.api.nvim_set_current_win(win)
+    pcall(vim.api.nvim_win_set_cursor, win, cursor)
+  end
   vim.cmd.tabclose(vim.api.nvim_tabpage_get_number(new_tab))
-  pcall(vim.api.nvim_win_set_cursor, win, cursor)
 end
 
 function M.setup()
@@ -428,18 +316,6 @@ function M.setup()
         if not vim.api.nvim_tabpage_is_valid(tab) then
           main_wins[tab] = nil
         end
-      end
-    end,
-  })
-
-  vim.api.nvim_create_autocmd("User", {
-    group = group,
-    pattern = "CodeDiffClose",
-    desc = "The tab may outlive its diff",
-    callback = function(ev)
-      local tab = ev.data and ev.data.tabpage
-      if tab and vim.api.nvim_tabpage_is_valid(tab) then
-        vim.t[tab].diff_view = nil
       end
     end,
   })

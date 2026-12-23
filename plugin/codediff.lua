@@ -23,8 +23,6 @@ vim.schedule(function()
     },
   })
 
-  require("tabs").setup_codediff()
-
   require("which-key").add({
     mode = { "n" },
 
@@ -38,4 +36,7 @@ vim.schedule(function()
     { "<leader>gdh", ":CodeDiff history<cr>", desc = "History" },
     { "<leader>gdH", ":CodeDiff history --base WORKING<cr>", desc = "History - WORKING" },
   })
+
+  -- Last, since it depends on CodeDiff's internals
+  require("codediff-tabs").setup()
 end)
