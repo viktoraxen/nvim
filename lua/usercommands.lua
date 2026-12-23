@@ -1,5 +1,5 @@
 vim.api.nvim_create_user_command("CodeAction", function()
-  require("tiny-code-action").code_action()
+  vim.lsp.buf.code_action()
 end, { desc = "Code action" })
 
 vim.api.nvim_create_user_command("Config", function()
