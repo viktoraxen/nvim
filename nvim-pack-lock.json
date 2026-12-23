@@ -43,7 +43,7 @@
       "src": "https://github.com/rafamadriz/friendly-snippets"
     },
     "gh-review.nvim": {
-      "rev": "753c4942054632b24a4c7a8d1b60e0e50ebe1029",
+      "rev": "d763cb89ab626fa12bc0044a0f2b0c6e32220cd3",
       "src": "file:///home/viktor.axen@fnox.it/repo/gh-review.nvim"
     },
     "github-nvim-theme": {
@@ -75,7 +75,7 @@
       "src": "https://github.com/williamboman/mason.nvim"
     },
     "mini.nvim": {
-      "rev": "a404c14435684fabbdbaebf1003b81829ed43469",
+      "rev": "0ba9b9911720938f22d7c0bbdd6fd116888f6ddd",
       "src": "https://github.com/nvim-mini/mini.nvim"
     },
     "neo-tree.nvim": {
@@ -199,7 +199,7 @@
       "src": "https://github.com/folke/tokyonight.nvim"
     },
     "venv.nvim": {
-      "rev": "e26dd60a172de9607949d6a1c56219b3495bfd40",
+      "rev": "cc8dc2c286376586d6d547b99f342e340b873ee1",
       "src": "file:///home/viktor.axen@fnox.it/repo/venv.nvim"
     },
     "vim-yin-yang": {
