@@ -292,6 +292,23 @@ local function format_worktree(item)
   return { { item.current and "● " or "  ", "DiagnosticOk" }, { item.name }, { " " }, status }
 end
 
+---Lists the keys and what they do, shown below the preview.
+local function keys_footer()
+  local footer = {}
+  for _, hint in ipairs({
+    { "<cr>", "switch" },
+    { "<a-a>", "apply" },
+    { "<a-d>", "diff" },
+    { "<c-x>", "remove" },
+  }) do
+    vim.list_extend(footer, {
+      { " " .. hint[1] .. " ", "SnacksFooterKey" },
+      { hint[2] .. " ", "SnacksPickerComment" },
+    })
+  end
+  return footer
+end
+
 ---Pick a worktree. <CR> switches nvim to it, <a-a> applies the previewed changes to the current
 ---worktree and <a-d> opens it in CodeDiff. <c-x> twice removes it but keeps its branch, <Esc> or
 ---moving to another worktree after the first <c-x> cancels.
@@ -323,6 +340,11 @@ function M.open()
     win = {
       input = { keys = keys },
       list = { keys = keys },
+      preview = {
+        footer = keys_footer(),
+        -- The footer should hold true when the preview is focused too
+        keys = vim.tbl_extend("force", { ["<CR>"] = "confirm" }, keys),
+      },
     },
   })
 end
