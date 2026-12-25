@@ -42,10 +42,6 @@
       "rev": "7a1c9f7897a4eb078b157a04c7af81e5869215b1",
       "src": "https://github.com/rafamadriz/friendly-snippets"
     },
-    "gh-review.nvim": {
-      "rev": "d763cb89ab626fa12bc0044a0f2b0c6e32220cd3",
-      "src": "file:///home/viktor.axen@fnox.it/repo/gh-review.nvim"
-    },
     "github-nvim-theme": {
       "rev": "c106c9472154d6b2c74b74565616b877ae8ed31d",
       "src": "https://github.com/projekt0n/github-nvim-theme"
@@ -57,10 +53,6 @@
     "islands-dark.nvim": {
       "rev": "988a346b32aed6dcb3795c421f0655bfc8467d1e",
       "src": "https://github.com/vcraescu/islands-dark.nvim"
-    },
-    "jar-uri.nvim": {
-      "rev": "3c8e1f07038e23dd3a9c9a05027831529567ea53",
-      "src": "file:///home/viktor.axen@fnox.it/repo/jar-uri.nvim"
     },
     "kanagawa.nvim": {
       "rev": "bb85e4bfc8d89b0e62c8fa53ccdd13d12e2f77b3",
@@ -197,10 +189,6 @@
     "tokyonight.nvim": {
       "rev": "590951094a8f0b422b17c45788500fd719de86aa",
       "src": "https://github.com/folke/tokyonight.nvim"
-    },
-    "venv.nvim": {
-      "rev": "cc8dc2c286376586d6d547b99f342e340b873ee1",
-      "src": "file:///home/viktor.axen@fnox.it/repo/venv.nvim"
     },
     "vim-yin-yang": {
       "rev": "1b34400a61845fa902bbf40a7d3c0349f98d752c",
