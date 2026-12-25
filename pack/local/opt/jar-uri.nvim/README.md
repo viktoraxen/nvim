@@ -1,0 +1,21 @@
+# jar-uri.nvim
+
+Open files inside jars, read-only. Makes go-to-definition into library sources
+work with language servers that answer with a location inside a jar, such as
+kotlin-lsp.
+
+Both forms are handled:
+
+- `jar:file:///path/to/lib-sources.jar!/pkg/File.kt`
+- `/path/to/lib-sources.jar!/pkg/File.kt`
+
+## Requirements
+
+- Neovim 0.10+
+- `unzip`
+
+Run `:checkhealth jar-uri` to verify.
+
+## Setup
+
+None, installing the plugin is enough. There is no `setup()` and no keymaps.

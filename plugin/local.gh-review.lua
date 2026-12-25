@@ -1,6 +1,6 @@
 vim.schedule(function()
-  -- Local plugin: commit changes in ~/repo/gh-review.nvim, then :lua vim.pack.update({ "gh-review.nvim" })
-  vim.pack.add({ "file://" .. vim.fn.expand("~/repo/gh-review.nvim") })
+  -- Local plugin, in pack/local/opt/gh-review.nvim
+  vim.cmd.packadd("gh-review.nvim")
 
   local gh = require("gh-review")
 
