@@ -1,9 +1,12 @@
+-- Not scheduled, since `:restart` can load a session before that
+require("sidekick-session").setup()
+
 vim.schedule(function()
   vim.pack.add({ "https://github.com/folke/sidekick.nvim" })
 
   require("sidekick").setup({
     cli = {
-      mux = { enabled = true },
+      mux = { enabled = true, backend = "zellij" },
       tools = { agy = { cmd = { "agy" } } },
       win = {
         layout = "left",
@@ -11,6 +14,10 @@ vim.schedule(function()
         split = { width = 0.4 },
         wo = {
           winhighlight = "WinSeparator:SidekickWinSeparator",
+        },
+        keys = {
+          -- <c-x> exits terminal mode, so it never reaches Claude's agent view
+          send_ctrl_x = { "<m-x>", "<c-x>", mode = "t", desc = "Send <c-x> (stop/delete agent)" },
         },
       },
     },

@@ -8,6 +8,7 @@ require("snacks").setup({
   dashboard = require("config.snacks.dashboard"),
   bufdelete = { enabled = true },
   debug = { enabled = true },
+  gh = require("config.snacks.github"),
   indent = require("config.snacks.indent"),
   input = require("config.snacks.input"),
   notifier = require("config.snacks.notifier"),

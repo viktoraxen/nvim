@@ -4,9 +4,21 @@ vim.schedule(function()
   vim.lsp.enable({ "lua_ls" })
   vim.lsp.enable({ "pyright" })
   vim.lsp.enable({ "clangd" })
-  vim.lsp.enable({ "cmake-language-server" })
+  vim.lsp.enable({ "cmake" })
+  vim.lsp.enable({ "kotlin_lsp" })
 
   vim.lsp.document_color.enable(true, nil, { style = "virtual" })
+
+  -- Cap hover window size (default K mapping calls vim.lsp.buf.hover()).
+  -- Some servers (e.g. kotlin_lsp) return long unwrapped lines that otherwise span the whole screen.
+  local hover = vim.lsp.buf.hover
+  ---@diagnostic disable-next-line: duplicate-set-field
+  vim.lsp.buf.hover = function(config)
+    return hover(vim.tbl_extend("keep", config or {}, {
+      max_width = math.min(100, math.floor(vim.o.columns * 0.6)),
+      max_height = math.floor(vim.o.lines * 0.5),
+    }))
+  end
 
   require("which-key").add({
     mode = { "n" },

@@ -8,7 +8,7 @@ vim.schedule(function()
     explorer = {
       position = "left",
       view_mode = "tree",
-      width = 33,
+      width = 50,
     },
     keymaps = {
       view = {
@@ -36,4 +36,7 @@ vim.schedule(function()
     { "<leader>gdh", ":CodeDiff history<cr>", desc = "History" },
     { "<leader>gdH", ":CodeDiff history --base WORKING<cr>", desc = "History - WORKING" },
   })
+
+  -- Last, since it depends on CodeDiff's internals
+  require("codediff-tabs").setup()
 end)

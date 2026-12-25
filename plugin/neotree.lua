@@ -26,9 +26,15 @@ vim.schedule(function()
   end
 
   local function buffer_leave(_)
-    if not solid_open then
-      require("neo-tree.command").execute({ action = "close" })
+    if solid_open then
+      return
     end
+
+    vim.schedule(function()
+      if not solid_open and vim.bo.filetype ~= "neo-tree" then
+        require("neo-tree.command").execute({ action = "close" })
+      end
+    end)
   end
 
   local function on_move(data)
@@ -56,6 +62,10 @@ vim.schedule(function()
       { event = "neo_tree_buffer_leave", handler = buffer_leave },
     },
     filesystem = {
+      -- Don't replace directory buffers with neo-tree: CodeDiff opens untracked
+      -- directories (e.g. nested repos) in its diff panes, and wiping those
+      -- buffers tears down the CodeDiff session and its keymaps.
+      hijack_netrw_behavior = "disabled",
       use_trash = true,
       follow_current_file = { enabled = true },
       filtered_items = {
@@ -96,7 +106,7 @@ vim.schedule(function()
       },
     },
     window = {
-      width = 33,
+      width = 50,
       mappings = {
         ["<cr>"] = "open_with_window_picker",
         ["o"] = "open",
@@ -116,7 +126,11 @@ vim.schedule(function()
   -- - snacks_input floats open with noautocmd, so we wrap vim.ui.input to
   --   restore the cursor before the input and re-hide it in the callback
 
-  vim.api.nvim_set_hl(0, "HiddenCursor", { blend = 100, nocombine = true })
+  local hl = require("highlight-utils")
+
+  hl.set({
+    HiddenCursor = { blend = 100, nocombine = true },
+  })
 
   local saved_guicursor = vim.o.guicursor
   local cursor_hidden = false
@@ -143,9 +157,6 @@ vim.schedule(function()
       hide_cursor()
     else
       show_cursor()
-      if vim.wo.cursorline then
-        vim.wo.cursorline = false
-      end
     end
   end
 
@@ -211,10 +222,16 @@ vim.schedule(function()
     { "<leader>E", neo_tree_solid, desc = "Neo-tree (Solid)" },
   })
 
-  require("highlight-utils").link({
+  hl.link({
     NeoTreeNormal = "Normal",
     NeoTreeNormalNC = "NeoTreeNormal",
     NeoTreeEndOfBuffer = "NeoTreeNormal",
+
+    NeoTreeGitAdded = "DiagnosticOk",
+    NeoTreeGitModified = "DiagnosticWarn",
+    NeoTreeGitDeleted = "DiagnosticError",
+    NeoTreeGitConflict = "DiagnosticError",
+    NeoTreeGitUnstaged = "DiagnosticWarn",
 
     WindowPickerStatusLineNC = "DiagnosticOk",
     WindowPickerStatusLine = "DiagnosticError",

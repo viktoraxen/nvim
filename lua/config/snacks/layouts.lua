@@ -5,7 +5,7 @@ M.vscode = {
   layout = {
     box = "vertical",
     row = 0.25,
-    width = 0.5,
+    width = 100,
     min_width = 75,
     height = 0.5,
     backdrop = false,
@@ -46,7 +46,7 @@ M.wide = {
   layout = {
     box = "horizontal",
     min_width = 120,
-    width = 0.85,
+    width = 170,
     height = 0.85,
     backdrop = false,
     {
@@ -65,7 +65,7 @@ M.wide = {
       win = "preview",
       title = "{preview}",
       border = "solid",
-      width = 0.55,
+      width = 0.6,
     },
   },
 }

@@ -32,6 +32,13 @@ require("which-key").add({
     end,
     desc = "Resume",
   },
+  {
+    "<leader>st",
+    function()
+      require("worktree-picker").open()
+    end,
+    desc = "Worktrees",
+  },
 })
 
 return {
@@ -40,6 +47,37 @@ return {
   matcher = { frecency = true },
   ui_select = true,
   layouts = { select = layouts.vscode },
+  formatters = { file = { filename_first = true, truncate = "left" } },
+  sources = {
+    gh_pr = {
+      actions = {
+        gh_codediff_review = {
+          desc = "Checkout and review in CodeDiff",
+          action = function(picker, item)
+            picker:close()
+
+            if item then
+              require("gh-review").review(item)
+            end
+          end,
+        },
+      },
+      win = {
+        input = { keys = { ["<M-r>"] = { "gh_codediff_review", mode = { "n", "i" } } } },
+        list = { keys = { ["<M-r>"] = "gh_codediff_review" } },
+      },
+    },
+    projects = {
+      -- The default action only finds session plugins installed with lazy.nvim
+      confirm = function(picker, item)
+        picker:close()
+
+        if item then
+          require("projects").open(item.file)
+        end
+      end,
+    },
+  },
   win = {
     input = {
       keys = {

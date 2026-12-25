@@ -1,38 +1,6 @@
 local M = {}
+local filetype_display = require("filetype-display")
 local hl = require("highlight-utils")
-
-M.disabled_filetypes = {
-  "Neogit",
-  "codediff",
-  "dap",
-  "dashboard",
-  "gitcommit",
-  "help",
-  "neo-tree",
-  "nvim-pack",
-  "pager",
-  "qf",
-  "sidekick",
-  "snacks",
-  "terminal",
-}
-
-local function setup_highlights()
-  require("highlight-utils").set({
-    WinBar = { bg = "NONE" },
-    WinBarNC = { bg = "NONE" },
-
-    WinBarDir = { fg = hl.get("Comment").fg, bg = "NONE" },
-    WinBarFile = { fg = hl.get("Normal").fg, bold = true, bg = "NONE" },
-  })
-end
-
-setup_highlights()
-
-vim.api.nvim_create_autocmd("ColorScheme", {
-  desc = "Refresh winbar highlights",
-  callback = setup_highlights,
-})
 
 local function dir_component()
   local path = vim.fn.expand("%:.")
@@ -69,15 +37,7 @@ local function is_disabled()
     return true
   end
 
-  local ft = vim.bo.filetype
-
-  for _, pattern in ipairs(M.disabled_filetypes) do
-    if ft == pattern or ft:find(pattern, 1, true) == 1 then
-      return true
-    end
-  end
-
-  return false
+  return not filetype_display.has_winbar(vim.bo.filetype)
 end
 
 function M.render()
@@ -121,22 +81,37 @@ local function apply()
   vim.wo.winbar = "%{%v:lua.require('winbar').render()%}"
 end
 
-vim.api.nvim_create_autocmd({ "BufWinEnter", "FileType", "BufEnter" }, {
-  desc = "Set or disable winbar per window",
-  callback = function()
-    vim.schedule(apply)
-  end,
-})
+function M.setup()
+  -- Applied again when the colorscheme changes, by autocommands.lua
+  hl.set({
+    WinBar = { bg = "NONE" },
+    WinBarNC = { bg = "NONE" },
 
-vim.api.nvim_create_autocmd({ "VimEnter", "SessionLoadPost" }, {
-  desc = "Set winbar for every window after startup/session restore",
-  callback = function()
-    vim.schedule(function()
-      for _, win in ipairs(vim.api.nvim_list_wins()) do
-        vim.api.nvim_win_call(win, apply)
-      end
-    end)
-  end,
-})
+    WinBarDir = { fg = hl.fg("Comment"), bg = "NONE" },
+    WinBarFile = { fg = hl.fg("Normal"), bold = true, bg = "NONE" },
+  })
+
+  local group = vim.api.nvim_create_augroup("winbar", { clear = true })
+
+  vim.api.nvim_create_autocmd({ "BufWinEnter", "FileType", "BufEnter" }, {
+    group = group,
+    desc = "Set or disable winbar per window",
+    callback = function()
+      vim.schedule(apply)
+    end,
+  })
+
+  vim.api.nvim_create_autocmd({ "VimEnter", "SessionLoadPost" }, {
+    group = group,
+    desc = "Set winbar for every window after startup/session restore",
+    callback = function()
+      vim.schedule(function()
+        for _, win in ipairs(vim.api.nvim_list_wins()) do
+          vim.api.nvim_win_call(win, apply)
+        end
+      end)
+    end,
+  })
+end
 
 return M

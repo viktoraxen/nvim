@@ -8,15 +8,15 @@ vim.schedule(function()
 
   require("neogit").setup({
     graph_style = "unicode",
-    floating = {
-      relative = "editor",
-      width = 0.8,
-      height = 0.7,
-      style = "minimal",
-      border = "solid",
-    },
+    -- Placement and size are set in neogit-floats
+    floating = { border = "solid" },
     popup = { kind = "floating" },
     commit_editor = { staged_diff_split_kind = "vsplit" },
+    integrations = {
+      codediff = true,
+      snacks = true,
+    },
+    diff_viewer = "codediff",
   })
 
   require("which-key").add({
@@ -26,7 +26,15 @@ vim.schedule(function()
     { "<leader>gG", ":Neogit<cr>", desc = "Neogit" },
     { "<leader>gP", ":Neogit push<cr>", desc = "Push" },
     { "<leader>gb", ":Neogit branch<cr>", desc = "Branch" },
-    { "<leader>gc", ":Neogit commit<cr>", desc = "Commit" },
+    {
+      "<leader>gc",
+      function()
+        require("tabs").focus_or("Git: Commit", function()
+          vim.cmd("Neogit commit")
+        end)
+      end,
+      desc = "Commit",
+    },
     { "<leader>gf", ":Neogit fetch<cr>", desc = "Fetch" },
     { "<leader>gl", ":Neogit log<cr>", desc = "Log" },
     { "<leader>gL", ":Neogit log<cr>", desc = "Log" },
@@ -44,31 +52,8 @@ vim.schedule(function()
     NeogitFloatHeaderHighlight = { fg = hl.fg("Operator"), bold = true },
   })
 
-  hl.link({
-    NeogitNormalFloat = "LightFloat",
-  })
+  local floats = require("neogit-floats")
 
-  vim.api.nvim_create_autocmd("FileType", {
-    desc = "Style Neogit popup floats",
-    pattern = "NeogitPopup",
-    callback = function()
-      local win = vim.api.nvim_get_current_win()
-      if vim.api.nvim_win_get_config(win).relative == "" then
-        return
-      end
-
-      vim.schedule(function()
-        if not vim.api.nvim_win_is_valid(win) then
-          return
-        end
-
-        local ns = vim.api.nvim_get_hl_ns({ winid = win })
-
-        if ns > 0 then
-          vim.api.nvim_set_hl(ns, "NormalFloat", { link = "Normal" })
-          vim.api.nvim_set_hl(ns, "FloatBorder", { link = "WinSeparator" })
-        end
-      end)
-    end,
-  })
+  hl.set(floats.highlights)
+  floats.setup()
 end)

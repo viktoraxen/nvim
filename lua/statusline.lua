@@ -1,5 +1,6 @@
 local M = {}
 
+local filetype_display = require("filetype-display")
 local hl = require("highlight-utils")
 
 local mode_map = {
@@ -67,8 +68,18 @@ local function update_git_branch(force)
 
   _git_cwd = cwd
 
+  -- The directory may have been deleted, e.g. with its worktree. vim.system would throw.
+  if vim.fn.isdirectory(cwd) == 0 then
+    _git_branch = nil
+    vim.cmd.redrawstatus()
+    return
+  end
+
   vim.system({ "git", "rev-parse", "--abbrev-ref", "HEAD" }, { cwd = cwd, text = true }, function(result)
     vim.schedule(function()
+      if cwd ~= _git_cwd then
+        return -- the directory changed in the meantime
+      end
       if result.code == 0 and result.stdout then
         local branch = vim.trim(result.stdout)
         _git_branch = branch ~= "" and branch or nil
@@ -80,60 +91,8 @@ local function update_git_branch(force)
   end)
 end
 
-vim.api.nvim_create_autocmd({ "BufEnter", "DirChanged" }, {
-  desc = "Update git branch for statusline",
-  callback = function()
-    update_git_branch(false)
-  end,
-})
-
-vim.api.nvim_create_autocmd("FocusGained", {
-  desc = "Force-refresh git branch (may have changed externally)",
-  callback = function()
-    update_git_branch(true)
-  end,
-})
-
-vim.api.nvim_create_autocmd("ModeChanged", {
-  desc = "Redraw statusline on mode change",
-  callback = function()
-    vim.cmd.redrawstatus()
-  end,
-})
-
-local function setup_highlights()
-  hl.set({
-    StatusLine = { bg = "NONE" },
-    StatusLineNC = { bg = "NONE" },
-
-    StlModeNormal = { fg = hl.fg("Function"), bold = true },
-    StlModeInsert = { fg = hl.fg("String"), bold = true },
-    StlModeVisual = { fg = hl.fg("Keyword"), bold = true },
-    StlModeReplace = { fg = hl.fg("DiagnosticError"), bold = true },
-    StlModeCommand = { fg = hl.fg("DiagnosticWarn"), bold = true },
-    StlModeTerminal = { fg = hl.fg("DiagnosticInfo"), bold = true },
-
-    StlDiagError = { fg = hl.fg("DiagnosticError") },
-    StlDiagWarn = { fg = hl.fg("DiagnosticWarn") },
-    StlDiagInfo = { fg = hl.fg("DiagnosticInfo") },
-    StlDiagHint = { fg = hl.fg("DiagnosticHint") },
-
-    StlGitBranch = { fg = hl.fg("Comment") },
-    StlVenv = { fg = hl.fg("Comment") },
-    StlFiletype = { fg = hl.fg("Normal") },
-    StlPosition = { fg = hl.fg("Comment") },
-  })
-end
-
-setup_highlights()
-
-vim.api.nvim_create_autocmd("ColorScheme", {
-  desc = "Refresh statusline highlights",
-  callback = setup_highlights,
-})
-
-local function pad(width, content)
-  return "%-" .. width .. "." .. width .. "(" .. content .. "%)"
+local function pad(width, content, max_width)
+  return "%-" .. width .. "." .. (max_width or width) .. "(" .. content .. "%)"
 end
 
 local function mode_component()
@@ -170,8 +129,13 @@ local function git_component()
     return nil
   end
 
-  local branch = _git_branch:gsub("%%", "%%%%")
-  return pad(10, "%#StlGitBranch#  " .. branch)
+  local max_len = 50
+  local branch = _git_branch
+  if vim.fn.strchars(branch) > max_len then
+    branch = vim.fn.strcharpart(branch, 0, max_len - 1) .. "…"
+  end
+  branch = branch:gsub("%%", "%%%%")
+  return pad(10, "%#StlGitBranch#  " .. branch, max_len + 3)
 end
 
 local function venv_component()
@@ -182,22 +146,40 @@ local function venv_component()
   end
 
   local name = vim.fn.fnamemodify(venv, ":t")
+
   return pad(10, "%#StlVenv# 󰹩 " .. name)
 end
 
-local function filetype_component()
-  local ft = vim.bo.filetype
-  if ft == "" then
+local function review_component()
+  local gh_review = package.loaded["gh-review"]
+
+  if not gh_review then
     return nil
   end
 
-  local ok, icon, hl_group = pcall(MiniIcons.get, "filetype", ft)
+  local text, group = gh_review.status()
 
-  if ok and icon then
-    return "%#" .. hl_group .. "#" .. icon .. "  %#StlFiletype#" .. ft
+  if not text then
+    return nil
   end
 
-  return "%#StlFiletype#" .. ft
+  return "%#" .. group .. "#" .. text:gsub("%%", "%%%%")
+end
+
+local function filetype_component()
+  local name, icon, icon_hl = filetype_display.get(vim.api.nvim_get_current_buf())
+
+  if not name then
+    return nil
+  end
+
+  local text = "%#StlFiletype#" .. name:gsub("%%", "%%%%")
+
+  if icon then
+    return "%#" .. (icon_hl or "StlFiletype") .. "#" .. icon .. "  " .. text
+  end
+
+  return text
 end
 
 local function position_component()
@@ -220,6 +202,8 @@ function M.render()
     padding(2),
     vim.ui.progress_status(),
     "%=",
+    review_component() or "",
+    padding(2),
     venv_component() or "",
     padding(2),
     git_component() or "",
@@ -233,6 +217,57 @@ function M.render()
   return table.concat(components, "%#StatusLine#")
 end
 
-vim.o.statusline = "%!v:lua.require('statusline').render()"
+function M.setup()
+  -- Applied again when the colorscheme changes, by autocommands.lua
+  hl.set({
+    StatusLine = { bg = "NONE" },
+    StatusLineNC = { bg = "NONE" },
+
+    StlModeNormal = { fg = hl.fg("Function"), bold = true },
+    StlModeInsert = { fg = hl.fg("String"), bold = true },
+    StlModeVisual = { fg = hl.fg("Keyword"), bold = true },
+    StlModeReplace = { fg = hl.fg("DiagnosticError"), bold = true },
+    StlModeCommand = { fg = hl.fg("DiagnosticWarn"), bold = true },
+    StlModeTerminal = { fg = hl.fg("DiagnosticInfo"), bold = true },
+
+    StlDiagError = { fg = hl.fg("DiagnosticError") },
+    StlDiagWarn = { fg = hl.fg("DiagnosticWarn") },
+    StlDiagInfo = { fg = hl.fg("DiagnosticInfo") },
+    StlDiagHint = { fg = hl.fg("DiagnosticHint") },
+
+    StlGitBranch = { fg = hl.fg("Comment") },
+    StlVenv = { fg = hl.fg("Comment") },
+    StlFiletype = { fg = hl.fg("Normal") },
+    StlPosition = { fg = hl.fg("Comment") },
+  })
+
+  local group = vim.api.nvim_create_augroup("statusline", { clear = true })
+
+  vim.api.nvim_create_autocmd({ "BufEnter", "DirChanged" }, {
+    group = group,
+    desc = "Update git branch for statusline",
+    callback = function()
+      update_git_branch(false)
+    end,
+  })
+
+  vim.api.nvim_create_autocmd("FocusGained", {
+    group = group,
+    desc = "Force-refresh git branch (may have changed externally)",
+    callback = function()
+      update_git_branch(true)
+    end,
+  })
+
+  vim.api.nvim_create_autocmd("ModeChanged", {
+    group = group,
+    desc = "Redraw statusline on mode change",
+    callback = function()
+      vim.cmd.redrawstatus()
+    end,
+  })
+
+  vim.o.statusline = "%!v:lua.require('statusline').render()"
+end
 
 return M

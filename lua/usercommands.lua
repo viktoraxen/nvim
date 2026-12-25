@@ -1,10 +1,9 @@
 vim.api.nvim_create_user_command("CodeAction", function()
-  require("tiny-code-action").code_action()
+  vim.lsp.buf.code_action()
 end, { desc = "Code action" })
 
 vim.api.nvim_create_user_command("Config", function()
-  vim.cmd.cd(vim.fn.stdpath("config"))
-  require("persistence").load()
+  require("projects").open(vim.fn.stdpath("config"))
 end, { desc = "Open Neovim configuration" })
 
 vim.api.nvim_create_user_command("Dashboard", function()
@@ -41,7 +40,7 @@ vim.api.nvim_create_user_command("Picker", function(args)
 end, { desc = "Picker", nargs = "+" })
 
 vim.api.nvim_create_user_command("Restore", function()
-  require("persistence").load({ last = true })
+  require("projects").restore_last()
 end, { desc = "Restore last session" })
 
 vim.api.nvim_create_user_command("Select", function(args)

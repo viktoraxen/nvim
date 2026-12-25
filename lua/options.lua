@@ -9,7 +9,7 @@ vim.o.autocomplete = false
 -- Global statusline
 vim.opt.laststatus = 3
 
-vim.opt.number = false
+vim.opt.number = true
 vim.opt.showcmd = false
 
 vim.opt.showmode = false
@@ -23,9 +23,6 @@ vim.opt.ignorecase = true
 vim.opt.smartcase = true
 
 vim.opt.signcolumn = "auto"
-
--- Show tabline only when multiple tabs are open
-vim.opt.showtabline = 1
 
 vim.opt.updatetime = 250
 -- Displays which-key popup later
@@ -57,3 +54,8 @@ vim.opt.winblend = 0
 vim.opt.winborder = "solid"
 vim.opt.pumblend = 0
 vim.opt.pumheight = 7
+
+-- Mouse back/forward buttons navigate the jumplist
+vim.keymap.set("n", "<X1Mouse>", "<C-o>", { desc = "Jump back" })
+vim.keymap.set("n", "<X2Mouse>", "<C-i>", { desc = "Jump forward" })
+vim.keymap.set("n", "<C-LeftMouse>", "<LeftMouse><cmd>Picker lsp_definitions<cr>", { desc = "Goto definition" })

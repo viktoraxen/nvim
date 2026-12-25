@@ -6,13 +6,15 @@ require("autocommands")
 
 require("colorscheme")
 
-require("winbar")
+require("winbar").setup()
 
-require("statusline")
+require("statusline").setup()
 
 require("options")
 
 require("filetypes")
+
+require("tabs").setup()
 
 require("diagnostics")
 
