@@ -74,6 +74,8 @@ which_key.add({
     { "gp", proxy = "[", group = "Previous" },
     { "gn", proxy = "]", group = "Next" },
 
+    { "gq", "<cmd>tabclose<cr>", desc = "Close tab" },
+
     { "H", "0", desc = "Start of line" },
     { "L", "$", desc = "End of line" },
     { "gH", "g0", desc = "Start of wrapped line" },
@@ -118,7 +120,6 @@ which_key.add({
     { "<leader>t", group = "Tab" },
 
     { "<leader>tt", "<cmd>tabnew<cr>", desc = "New tab" },
-    { "<leader>tq", "<cmd>tabclose<cr>", desc = "Close tab" },
 
     { "<leader>R", utils.restart_neovim, desc = "Restart Neovim" },
   },
