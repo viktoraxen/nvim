@@ -51,8 +51,9 @@ local function get_view_name(tab)
   return best_name
 end
 
----@return string name, string? path set if the tab shows a file
-local function get_buffer_name(buf)
+---The name of a buffer that is not just a file, such as a help page.
+---@return string?
+local function get_special_name(buf)
   local name = vim.api.nvim_buf_get_name(buf)
   local buftype = vim.bo[buf].buftype
 
@@ -66,17 +67,40 @@ local function get_buffer_name(buf)
   if buftype == "terminal" then
     return "Terminal"
   end
-  local view = filetype_display.get_tab_name(vim.bo[buf].filetype)
-  if view then
-    return view
+  return (filetype_display.get_tab_name(vim.bo[buf].filetype))
+end
+
+---@return string name, string? path set if the tab shows a file
+local function get_buffer_name(buf)
+  local special = get_special_name(buf)
+  if special then
+    return special
   end
+  local name = vim.api.nvim_buf_get_name(buf)
   if name == "" then
     return "Empty"
   end
-  return vim.fs.basename(name), buftype == "" and name or nil
+  return vim.fs.basename(name), vim.bo[buf].buftype == "" and name or nil
 end
 
----The name of a tab, and the path of its file if that is what it shows.
+---The directory of the project that is open in a tab: its working directory, unless nvim was just
+---started from the home or root directory.
+---@return string?
+local function get_project_dir(tab)
+  local dir = vim.fn.getcwd(-1, vim.api.nvim_tabpage_get_number(tab)) -- empty if the directory was deleted
+  if dir ~= "" and dir ~= "/" and dir ~= vim.uv.os_homedir() then
+    return dir
+  end
+end
+
+---Whether any window of the tab is for editing files, whichever has focus.
+local function has_file_win(tab)
+  return vim.iter(vim.api.nvim_tabpage_list_wins(tab)):any(function(win)
+    return is_main_win(win) and not get_special_name(vim.api.nvim_win_get_buf(win))
+  end)
+end
+
+---The name of a tab, and the path of its project or file if that is what it shows.
 ---A plugin integration can name a tab by setting `vim.t.tab_name`.
 ---@return string name, string? path
 local function get_name(tab)
@@ -92,6 +116,10 @@ local function get_name(tab)
   if view then
     return view
   end
+  local project = has_file_win(tab) and get_project_dir(tab)
+  if project then
+    return vim.fs.basename(project), project
+  end
   return get_buffer_name(vim.api.nvim_win_get_buf(get_main_win(tab)))
 end
 
@@ -105,7 +133,7 @@ local function get_safe_name(tab)
   return ok and name or "?"
 end
 
----Adds the closest directory that tells `path` apart from the other paths, which have the same file name.
+---Adds the closest directory that tells `path` apart from the other paths, which have the same last part.
 ---@param path string
 ---@param paths table<string, true>
 local function add_directory(path, paths)
@@ -124,7 +152,7 @@ local function add_directory(path, paths)
   return parts[#parts - depth] .. (depth > 1 and "/…/" or "/") .. parts[#parts]
 end
 
----Names of all tabs. Files with the same name also get a directory.
+---Names of all tabs. Different projects or files with the same name also get a directory.
 function M.names()
   local tabs = vim.tbl_map(function(tab)
     local name, path = get_safe_name(tab)
@@ -320,7 +348,7 @@ function M.setup()
     end,
   })
 
-  vim.api.nvim_create_autocmd({ "FileType", "BufEnter", "BufFilePost", "TermOpen" }, {
+  vim.api.nvim_create_autocmd({ "FileType", "BufEnter", "BufFilePost", "TermOpen", "DirChanged" }, {
     group = group,
     desc = "Update tab names",
     callback = function()
