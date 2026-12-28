@@ -3,9 +3,11 @@ vim.schedule(function()
 
   vim.lsp.enable({ "lua_ls" })
   vim.lsp.enable({ "pyright" })
+  vim.lsp.enable({ "ty" })
   vim.lsp.enable({ "clangd" })
   vim.lsp.enable({ "cmake" })
   vim.lsp.enable({ "kotlin_lsp" })
+  vim.lsp.enable({ "rust_analyzer" })
 
   vim.lsp.document_color.enable(true, nil, { style = "virtual" })
 
