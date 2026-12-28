@@ -83,12 +83,12 @@ local function get_buffer_name(buf)
   return vim.fs.basename(name), vim.bo[buf].buftype == "" and name or nil
 end
 
----The directory of the project that is open in a tab: its working directory, if that has a session or
----is in a git repo.
+---The directory of the project that is open in a tab: its working directory, unless nvim was just
+---started from the home or root directory.
 ---@return string?
 local function get_project_dir(tab)
   local dir = vim.fn.getcwd(-1, vim.api.nvim_tabpage_get_number(tab)) -- empty if the directory was deleted
-  if dir ~= "" and (vim.v.this_session ~= "" or vim.fs.root(dir, ".git")) then
+  if dir ~= "" and dir ~= "/" and dir ~= vim.uv.os_homedir() then
     return dir
   end
 end
