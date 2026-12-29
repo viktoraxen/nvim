@@ -2,7 +2,8 @@
 --
 -- Language servers such as kotlin-lsp send go-to-definition into library
 -- sources as a location inside a jar. Neovim has no reader for that and shows
--- an empty buffer, so the entry is extracted with unzip.
+-- an empty buffer, so the entry is extracted with unzip. Libraries without a
+-- sources jar give a compiled .class instead, which the server decompiles.
 local M = {}
 
 --- Split a buffer name into the jar's path and the entry inside it. Accepts
@@ -24,6 +25,48 @@ function M.parse(name)
   return (jar:gsub("^/+", "/")), entry
 end
 
+--- Read an entry as text with unzip.
+---@param jar string
+---@param entry string
+---@return string? text
+---@return string? err
+local function unzip(jar, entry)
+  if vim.fn.executable("unzip") == 0 then
+    return nil, "`unzip` not found in PATH"
+  end
+  -- unzip matches entry names as globs
+  local pattern = entry:gsub("[%[%]*?\\]", "\\%0")
+  local result = vim.system({ "unzip", "-p", jar, pattern }, { text = true }):wait()
+  -- 1 is a warning, the entry was still extracted
+  if result.code > 1 then
+    return nil, result.stderr
+  end
+  return result.stdout
+end
+
+--- Decompile a .class with the `decompile` command of a running language
+--- server (kotlin-lsp). Its definition ranges refer to this text.
+---@param uri string
+---@return string? text
+---@return string? err
+---@return string? language
+local function decompile(uri)
+  local err = "no running language server can decompile it"
+  for _, client in ipairs(vim.lsp.get_clients()) do
+    local commands = vim.tbl_get(client, "server_capabilities", "executeCommandProvider", "commands") or {}
+    if vim.list_contains(commands, "decompile") then
+      local params = { command = "decompile", arguments = { uri } }
+      local response, request_err = client:request_sync("workspace/executeCommand", params, 10000)
+      local result = response and response.result
+      if type(result) == "table" and result.code then
+        return result.code, nil, result.language
+      end
+      err = request_err or vim.tbl_get(response or {}, "err", "message") or "the language server returned nothing"
+    end
+  end
+  return nil, err
+end
+
 --- Fill a buffer with the jar entry its name points to.
 ---@param buf integer
 ---@param name string
@@ -32,23 +75,21 @@ function M.read(buf, name)
   if not jar or not entry then
     return
   end
-  if vim.fn.executable("unzip") == 0 then
-    vim.notify("jar-uri: `unzip` not found in PATH", vim.log.levels.ERROR)
-    return
-  end
 
-  -- unzip matches entry names as globs
-  local pattern = entry:gsub("[%[%]*?\\]", "\\%0")
   -- Blocks on purpose: go-to-definition moves the cursor to its target as soon as
   -- BufReadCmd returns, so the lines must be in the buffer by then
-  local result = vim.system({ "unzip", "-p", jar, pattern }, { text = true }):wait()
-  -- 1 is a warning, the entry was still extracted
-  if result.code > 1 then
-    vim.notify(("jar-uri: could not read %s from %s: %s"):format(entry, jar, result.stderr), vim.log.levels.ERROR)
+  local text, err, language
+  if entry:match("%.class$") then
+    text, err, language = decompile(name:match("jar:///.*$") or ("jar://%s!/%s"):format(jar, entry))
+  else
+    text, err = unzip(jar, entry)
+  end
+  if not text then
+    vim.notify(("jar-uri: could not read %s from %s: %s"):format(entry, jar, err), vim.log.levels.ERROR)
     return
   end
 
-  local lines = vim.split(result.stdout, "\n", { plain = true })
+  local lines = vim.split(text, "\n", { plain = true })
   if lines[#lines] == "" then
     table.remove(lines)
   end
@@ -58,7 +99,7 @@ function M.read(buf, name)
   vim.bo[buf].modifiable = false
   vim.bo[buf].modified = false
   vim.bo[buf].swapfile = false
-  vim.bo[buf].filetype = vim.filetype.match({ filename = entry, buf = buf }) or ""
+  vim.bo[buf].filetype = language or vim.filetype.match({ filename = entry, buf = buf }) or ""
 end
 
 return M
