@@ -8,15 +8,7 @@ local icons = {
 vim.diagnostic.config({
   underline = true,
   update_in_insert = false,
-  -- Only the icons at the end of the line, the messages are shown in the float.
-  virtual_text = {
-    prefix = function(diagnostic)
-      return icons[diagnostic.severity]
-    end,
-    format = function()
-      return ""
-    end,
-  },
+  virtual_text = false,
   float = {
     header = "",
     prefix = "",
@@ -36,7 +28,11 @@ vim.diagnostic.handlers.signs = {
   hide = function() end,
 }
 
-vim.keymap.set("n", "gd", vim.diagnostic.open_float, { desc = "Line diagnostics" })
+-- Look up `open_float` when pressed: tiny-inline-diagnostic replaces it with one that hides the
+-- inline diagnostics while the float is open.
+vim.keymap.set("n", "gd", function()
+  vim.diagnostic.open_float()
+end, { desc = "Line diagnostics" })
 
 local hl = require("highlight-utils")
 

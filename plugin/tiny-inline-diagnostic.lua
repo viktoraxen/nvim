@@ -1,9 +1,3 @@
--- Temporarily disabled: `gd` opens diagnostics in a float instead (see lua/diagnostics.lua).
--- Remove the `do return end` below to enable it again.
-do
-  return
-end
-
 vim.schedule(function()
   vim.pack.add({ "https://github.com/rachartier/tiny-inline-diagnostic.nvim" })
 
