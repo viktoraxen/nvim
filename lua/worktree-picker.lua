@@ -174,11 +174,18 @@ local function switch_to_worktree(picker, item)
   require("projects").open(item.path)
 end
 
+---Shows everything that changed since the worktree branched off from the current one, both committed
+---and uncommitted. The current worktree has nothing to compare with, so it only shows the latter.
 local function diff_worktree(picker, item)
   picker:close()
-  if item then
-    vim.cmd("CodeDiff --repo " .. vim.fn.fnameescape(item.path))
+  if not item then
+    return
   end
+  local command = "CodeDiff --repo " .. vim.fn.fnameescape(item.path)
+  if item.target then
+    command = command .. " " .. item.target.head .. "..."
+  end
+  vim.cmd(command)
 end
 
 ---@async
