@@ -34,28 +34,43 @@ require("islands-dark").setup({
       ["@lsp.type.label.kotlin"] = { fg = "#32B8AF" },
       -- Class/top-level properties are purple in IntelliJ (theme clears @lsp.type.property)
       ["@lsp.type.property.kotlin"] = { link = "@property" },
-      -- kotlin-lsp marks every `val` readonly; IntelliJ doesn't color vals as constants
-      ["@lsp.mod.readonly.kotlin"] = {},
     }
   end,
 })
 
--- KOTLIN_MUTABLE_VARIABLE: `var`s are underlined, in every colorscheme
+-- Kotlin highlights for every colorscheme
 require("highlight-utils").set({
+  -- KOTLIN_MUTABLE_VARIABLE: `var`s are underlined
   KotlinMutableVariable = { underline = true, sp = "#84868C" },
+  -- kotlin-lsp marks every `val` and parameter readonly, which many themes color as constants
+  ["@lsp.mod.readonly.kotlin"] = {},
 })
 
 -- kotlin-lsp has no "mutable" modifier, so underline variables/properties
 -- that are NOT readonly, like IntelliJ does for `var`.
+-- It doesn't tell `const val` from `val` either, so readonly ones are colored
+-- as constants when named in SCREAMING_CASE, like the treesitter query does.
 vim.api.nvim_create_autocmd("LspTokenUpdate", {
-  desc = "Underline mutable Kotlin variables",
+  desc = "Underline mutable Kotlin variables and color constants",
   callback = function(ev)
     local token = ev.data.token
     if vim.bo[ev.buf].filetype ~= "kotlin" then
       return
     end
-    if (token.type == "variable" or token.type == "property") and not token.modifiers.readonly then
-      vim.lsp.semantic_tokens.highlight_token(token, ev.buf, ev.data.client_id, "KotlinMutableVariable")
+    if token.type ~= "variable" and token.type ~= "property" then
+      return
+    end
+
+    local group
+    if not token.modifiers.readonly then
+      group = "KotlinMutableVariable"
+    else
+      local name = vim.api.nvim_buf_get_text(ev.buf, token.line, token.start_col, token.end_line, token.end_col, {})[1]
+      group = name:match("^_*[A-Z][A-Z%d_]+$") and "@constant"
+    end
+
+    if group then
+      vim.lsp.semantic_tokens.highlight_token(token, ev.buf, ev.data.client_id, group)
     end
   end,
 })
