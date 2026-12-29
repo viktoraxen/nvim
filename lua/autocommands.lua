@@ -73,6 +73,20 @@ vim.api.nvim_create_autocmd({ "FileType", "BufWinEnter" }, {
   end,
 })
 
+vim.api.nvim_create_autocmd("LspAttach", {
+  desc = "Prefer LSP folding when the server supports it",
+  callback = function(args)
+    local client = vim.lsp.get_client_by_id(args.data.client_id)
+    if not client or not client:supports_method("textDocument/foldingRange") then
+      return
+    end
+
+    for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
+      vim.wo[win][0].foldexpr = vim.lsp.foldexpr
+    end
+  end,
+})
+
 vim.api.nvim_create_autocmd("VimResized", {
   desc = "Resize splits when windows resizes",
   command = "wincmd =",

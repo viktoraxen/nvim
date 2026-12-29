@@ -17,6 +17,8 @@ vim.api.nvim_create_autocmd("PackChanged", {
   end,
 })
 
+vim.treesitter.language.register("groovy", "Jenkinsfile")
+
 vim.api.nvim_create_autocmd("FileType", {
   desc = "Start treesitter highlighting when a parser is available",
   callback = function(ev)

@@ -6,6 +6,7 @@ vim.schedule(function()
   vim.lsp.enable({ "clangd" })
   vim.lsp.enable({ "cmake" })
   vim.lsp.enable({ "kotlin_lsp" })
+  vim.lsp.enable({ "groovy-language-server" })
 
   vim.lsp.document_color.enable(true, nil, { style = "virtual" })
 
