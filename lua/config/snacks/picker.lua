@@ -48,6 +48,7 @@ return {
   ui_select = true,
   config = function(opts)
     require("picker-footer").add(opts)
+    require("picker-diff").setup()
   end,
   layouts = { select = layouts.vscode },
   formatters = { file = { filename_first = true, truncate = "left" } },

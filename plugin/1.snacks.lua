@@ -27,6 +27,8 @@ hl.set({
   SnacksPickerTotals = { bg = "NONE", update = true },
 })
 
+require("picker-diff").set_highlights()
+
 hl.link({
   SnacksPickerInput = "LightFloat",
   SnacksPickerInputBorder = "SnacksPickerInput",
