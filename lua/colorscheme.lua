@@ -60,4 +60,4 @@ vim.api.nvim_create_autocmd("LspTokenUpdate", {
   end,
 })
 
-vim.cmd("colorscheme islands-dark")
+vim.cmd("colorscheme kanagawa")
