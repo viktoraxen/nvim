@@ -64,6 +64,7 @@ function M.setup(opts)
       local ref = tab and pr.take_expected(tab, data.mode)
       if ref then
         pr.set_ref(tab, ref)
+        codediff.mark_review(tab)
         util.run(comments.load, tab)
         util.run(viewed.load, ref)
       end

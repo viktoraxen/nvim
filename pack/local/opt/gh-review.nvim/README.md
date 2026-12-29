@@ -5,7 +5,8 @@ with [snacks.nvim](https://github.com/folke/snacks.nvim)'s `gh` module fetching 
 running review actions.
 
 - Check out a PR and open its merge-base diff in CodeDiff. The right side is the
-  working tree, so LSP and editing work as usual.
+  working tree, so LSP and editing work as usual. Untracked files are hidden,
+  since they are not part of the PR: `git add` a new file and refresh to see it.
 - Comment on a line or a selection from either side of the diff, in an editor
   that opens inline below the line. Comments always go into your pending
   review, which is started if needed, so nothing is visible until you submit.
@@ -35,7 +36,9 @@ touchpoint the plugin relies on.
   `lua/gh-review/codediff.lua`. Pinning to `>=4.2.0 <5` is safe. The explorer
   badges wrap the file formatter (yours, if you set `explorer.formatters.file`)
   and use the explorer's internal tree to redraw it and find the file under the
-  cursor. That is feature-detected and covered by `:checkhealth gh-review`.
+  cursor. Untracked files are hidden by wrapping the internal functions that
+  create a view and reread its files. All of that is feature-detected and covered
+  by `:checkhealth gh-review`.
 - **snacks.nvim**: snacks.gh has no documented Lua API, so its internals are
   used: `api.view` (fetching PRs, sharing snacks' cache), `api.refresh`
   (wrapped, to reload comments after snacks.gh actions), the review actions by

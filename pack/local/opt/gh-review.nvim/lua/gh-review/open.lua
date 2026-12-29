@@ -34,7 +34,8 @@ local function git_root()
 end
 
 ---Open the merge-base diff of the checked-out PR against its base branch.
----The right side is the working tree, so LSP and edits work as usual.
+---The right side is the working tree, so LSP and edits work as usual. Untracked
+---files are left out.
 ---@async
 ---@param item snacks.picker.gh.Item
 ---@param root string
@@ -52,7 +53,7 @@ local function open_diff(item, root, remote)
     )
   end
   pr.expect({ repo = item.repo, number = item.number }, root)
-  local ok, err = codediff.open_merge_base(root, base)
+  local ok, err = codediff.open_merge_base(root, base, pr.is_expected)
   if not ok then
     pr.unexpect()
     error("Could not open CodeDiff:\n" .. err, 0)

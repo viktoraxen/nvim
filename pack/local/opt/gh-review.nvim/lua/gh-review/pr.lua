@@ -110,6 +110,20 @@ function M.unexpect()
   expected = nil
 end
 
+---Is a PR of the repository at `root` waiting for its CodeDiff view?
+---@param root string?
+---@return boolean
+function M.is_expected(root)
+  local e = expected
+  if not e or os.time() - e.time > config.options.pending_timeout then
+    return false
+  end
+  local real = function(p)
+    return vim.uv.fs_realpath(p) or vim.fs.normalize(p)
+  end
+  return not root or real(root) == real(e.root)
+end
+
 ---The PR expected by a CodeDiff view that just opened in `tab`, if any.
 ---@param tab integer
 ---@param mode? string codediff view mode
@@ -119,19 +133,10 @@ function M.take_expected(tab, mode)
   if not e or mode and mode ~= "explorer" then
     return
   end
-  expected = nil
-  if os.time() - e.time > config.options.pending_timeout then
-    return
-  end
   local view = codediff.view(tab)
-  local root = view and view.root
-  local real = function(p)
-    return vim.uv.fs_realpath(p) or vim.fs.normalize(p)
-  end
-  if root and real(root) ~= real(e.root) then
-    return
-  end
-  return e.ref
+  local matches = M.is_expected(view and view.root)
+  expected = nil
+  return matches and e.ref or nil
 end
 
 return M

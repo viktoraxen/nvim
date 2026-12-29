@@ -2,9 +2,10 @@
 --
 -- Its documented public API (`require("codediff")`, v4.2.0+), `:CodeDiff` command
 -- and `User CodeDiff*` events are used. The exception is the explorer: codediff
--- has no public way to redraw it or to get the file under the cursor, so its
--- tree is used directly. That is feature-detected: if a codediff update moves it,
--- only the explorer badges and marking files from the explorer are lost.
+-- has no public way to redraw it, to get the file under the cursor or to filter
+-- the files of one view, so its internals are used directly. That is
+-- feature-detected: if a codediff update moves them, only the explorer badges,
+-- marking files from the explorer and hiding untracked files are lost.
 local M = {}
 
 ---@class gh_review.DiffView
@@ -84,12 +85,71 @@ function M.render_panes(data)
   }
 end
 
+---@param status? {unstaged: {status: string}[]?} files of an explorer
+local function remove_untracked(status)
+  if status and status.unstaged then
+    status.unstaged = vim.tbl_filter(function(file)
+      return file.status ~= "??"
+    end, status.unstaged)
+  end
+end
+
+---Make codediff leave untracked files out of the explorers that review a PR:
+---those marked with `gh_review` in their panel data, which codediff keeps when
+---it refreshes. Its `explorer.untracked` option would affect every view.
+---@param is_review fun(root: string?): boolean is the explorer being opened a review?
+local function hide_untracked(is_review)
+  local view_ok, view = pcall(require, "codediff.ui.view")
+  local panel_ok, panel = pcall(require, "codediff.ui.refresh.panel")
+  if not view_ok or not panel_ok or type(view.create) ~= "function" or type(panel.read) ~= "function" then
+    return
+  end
+  if view._gh_review then -- wrap once
+    return
+  end
+  view._gh_review = true
+
+  local create = view.create
+  view.create = function(config, ...)
+    local p = config.panel
+    if p and p.name == "explorer" and p.data and is_review(config.git_root) then
+      p.data.gh_review = true
+      remove_untracked(p.data.status_result)
+    end
+    return create(config, ...)
+  end
+
+  local read = panel.read
+  panel.read = function(session, done)
+    return read(session, function(err, data)
+      if data and session.panel.data.gh_review then
+        data.gh_review = true -- may have been marked while reading
+        remove_untracked(data.status_result)
+      end
+      done(err, data)
+    end)
+  end
+end
+
+---Hide untracked files in the explorer of a tab from its next refresh on, for a
+---review that reuses a view that was already open.
+---@param tab integer
+function M.mark_review(tab)
+  local ok, lifecycle = pcall(require, "codediff.ui.lifecycle")
+  local sess = ok and type(lifecycle.get_session) == "function" and lifecycle.get_session(tab)
+  if sess and sess.panel and sess.panel.data then
+    sess.panel.data.gh_review = true
+  end
+end
+
 ---Open the explorer diff of the working tree of `root` against the merge
----base of `base`.
+---base of `base`, without untracked files: they are not part of the PR.
 ---@param root string repository root
 ---@param base string revision
+---@param is_review fun(root: string?): boolean is the explorer being opened this one?
 ---@return boolean ok, string? err
-function M.open_merge_base(root, base)
+function M.open_merge_base(root, base, is_review)
+  hide_untracked(is_review)
   local ok, err = pcall(vim.cmd, { cmd = "CodeDiff", args = { "--repo", root, base .. "..." } })
   return ok, not ok and tostring(err) or nil
 end
@@ -218,6 +278,8 @@ function M.check()
   local ok, codediff = pcall(require, "codediff")
   local version_ok, version = pcall(require, "codediff.version")
   local lifecycle_ok, lifecycle = pcall(require, "codediff.ui.lifecycle")
+  local view_ok, view = pcall(require, "codediff.ui.view")
+  local panel_ok, panel = pcall(require, "codediff.ui.refresh.panel")
   local tree_ok, tree = pcall(require, "codediff.ui.lib.tree")
   local formatters_ok, formatters = pcall(require, "codediff.ui.explorer.formatters")
   local v = version_ok and type(version) == "table" and version.VERSION or nil
@@ -241,6 +303,10 @@ function M.check()
     {
       ok = formatters_ok and type(formatters.file) == "function",
       msg = "codediff.ui.explorer.formatters.file (explorer badges)",
+    },
+    {
+      ok = view_ok and type(view.create) == "function" and panel_ok and type(panel.read) == "function",
+      msg = "codediff.ui.view.create and codediff.ui.refresh.panel.read (hiding untracked files)",
     },
   }
 end
