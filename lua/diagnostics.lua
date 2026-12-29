@@ -1,16 +1,32 @@
+local icons = {
+  [vim.diagnostic.severity.HINT] = "󰌶 ",
+  [vim.diagnostic.severity.INFO] = "󰋽 ",
+  [vim.diagnostic.severity.WARN] = "󰀪 ",
+  [vim.diagnostic.severity.ERROR] = "󰅚 ",
+}
+
 vim.diagnostic.config({
   underline = true,
   update_in_insert = false,
-  virtual_text = false,
-  severity_sort = true,
-  signs = {
-    text = {
-      [vim.diagnostic.severity.HINT] = "󰌶 ",
-      [vim.diagnostic.severity.INFO] = "󰋽 ",
-      [vim.diagnostic.severity.WARN] = "󰀪 ",
-      [vim.diagnostic.severity.ERROR] = "󰅚 ",
-    },
+  -- Only the icons at the end of the line, the messages are shown in the float.
+  virtual_text = {
+    prefix = function(diagnostic)
+      return icons[diagnostic.severity]
+    end,
+    format = function()
+      return ""
+    end,
   },
+  float = {
+    header = "",
+    prefix = "",
+    -- The icon is added here since `prefix` misaligns the lines after the first in multiline messages.
+    format = function(diagnostic)
+      return icons[diagnostic.severity] .. diagnostic.message:gsub("\n", "\n  ")
+    end,
+  },
+  severity_sort = true,
+  signs = { text = icons },
 })
 
 -- Keep `signs.text` above so tiny-inline-diagnostic can read the icons, but
