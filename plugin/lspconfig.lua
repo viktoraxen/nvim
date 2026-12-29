@@ -8,6 +8,7 @@ vim.schedule(function()
   vim.lsp.enable({ "cmake" })
   vim.lsp.enable({ "kotlin_lsp" })
   vim.lsp.enable({ "rust_analyzer" })
+  vim.lsp.enable({ "groovy-language-server" })
 
   vim.lsp.document_color.enable(true, nil, { style = "virtual" })
 

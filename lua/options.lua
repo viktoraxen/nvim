@@ -50,6 +50,15 @@ vim.opt.softtabstop = 4
 vim.opt.tabstop = 4
 vim.opt.wrap = false
 
+-- Fold by syntax, with everything open when a file is opened
+vim.o.foldmethod = "expr"
+vim.o.foldexpr = vim.treesitter.foldexpr
+vim.o.foldlevelstart = 99
+-- Show the first line, with its highlighting, for a closed fold
+vim.o.foldtext = ""
+-- Restoring a session would otherwise bring back the fold options it was saved with
+vim.opt.sessionoptions:remove("folds")
+
 vim.opt.winblend = 0
 vim.opt.winborder = "solid"
 vim.opt.pumblend = 0

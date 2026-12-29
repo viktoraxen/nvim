@@ -9,9 +9,14 @@ Both forms are handled:
 - `jar:file:///path/to/lib-sources.jar!/pkg/File.kt`
 - `/path/to/lib-sources.jar!/pkg/File.kt`
 
+Compiled `.class` files, which is what the server points to when a library has
+no sources jar, are decompiled by the language server. That requires a running
+server with a `decompile` command, such as kotlin-lsp. It only recovers the
+signatures, not the function bodies.
+
 ## Requirements
 
-- Neovim 0.10+
+- Neovim 0.13+
 - `unzip`
 
 Run `:checkhealth jar-uri` to verify.

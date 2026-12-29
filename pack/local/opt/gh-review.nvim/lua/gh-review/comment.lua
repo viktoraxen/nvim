@@ -14,7 +14,7 @@ local M = {}
 ---@field start_line? integer first line, for a multi-line range
 ---@field code string[] the commented lines
 
---- File and side (LEFT = old, RIGHT = new) of the diff pane under the cursor.
+---File and side (LEFT = old, RIGHT = new) of the diff pane under the cursor.
 ---@return {path: string, side: "LEFT"|"RIGHT"}?
 function M.pane()
   local view = codediff.view()
@@ -31,7 +31,7 @@ function M.pane()
   return { path = view.path, side = side }
 end
 
---- Where the cursor/selection sits in the diff, in GitHub review terms.
+---Where the cursor/selection sits in the diff, in GitHub review terms.
 ---@param range? {[1]: integer, [2]: integer} lines, else the cursor line or visual selection
 ---@return gh_review.Location?
 local function location(range)
@@ -84,14 +84,14 @@ local function title(loc)
   return ("Comment on %s line %s%d"):format(loc.path, s, loc.line)
 end
 
---- Post `body` at `loc` into your pending review on the PR, starting one if
---- there is none. Which of the two is decided now, from a fresh fetch, so a
---- review started or submitted meanwhile (here or on GitHub) is respected.
+---Post `body` at `loc` into your pending review on the PR, starting one if
+---there is none. Which of the two is decided now, from a fresh fetch, so a
+---review started or submitted meanwhile (here or on GitHub) is respected.
+---@async
 ---@param ref gh_review.Ref
 ---@param loc gh_review.Location
 ---@param body string
----@param done fun(ok: boolean)
-local function post(ref, loc, body, done)
+local function post(ref, loc, body)
   local variables = {
     body = body,
     path = loc.path,
@@ -100,39 +100,33 @@ local function post(ref, loc, body, done)
     startLine = loc.start_line,
     startSide = loc.start_line and loc.side or nil,
   }
-  local function send(item, query, success)
-    snacks.graphql(query, variables, function()
-      util.info(success)
-      done(true)
-      snacks.refresh(item) -- updates snacks.gh, and through it our comments
-    end, function(err)
-      util.error("Could not post the comment:\n" .. err)
-      done(false)
-    end)
+  local query, success
+  local item = pr.get(ref)
+  if item.pendingReview then
+    query, success = ADD_THREAD, "Comment added to your pending review"
+    variables.reviewId = item.pendingReview.id
+  else
+    -- the review is started on the PR's current head
+    item = pr.get(ref, true)
+    query = START_REVIEW
+    success = ("Started a pending review on PR #%d: only you can see it until you submit it"):format(item.number)
+    variables.prId = item.id
+    variables.commit = item.headRefOid
   end
 
-  pr.get(ref, function(item)
-    if item.pendingReview then
-      variables.reviewId = item.pendingReview.id
-      return send(item, ADD_THREAD, "Comment added to your pending review")
-    end
-    -- the review is started on the PR's current head
-    pr.get(ref, function(fresh)
-      variables.prId = fresh.id
-      variables.commit = fresh.headRefOid
-      send(
-        fresh,
-        START_REVIEW,
-        ("Started a pending review on PR #%d: only you can see it until you submit it"):format(fresh.number)
-      )
-    end, true)
+  util.wrap_error("Could not post the comment:", snacks.graphql, query, variables)
+  util.info(success)
+  -- Updates snacks.gh, and through it our comments. Scheduled, so that an error
+  -- in it doesn't make the editor treat the comment as unsent.
+  vim.schedule(function()
+    snacks.refresh(item)
   end)
 end
 
---- Comment on the current line or visual selection of the CodeDiff view.
---- Always posts into your pending review, starting one if needed, so nothing
---- is visible to others until the review is submitted.
---- The editor opens inline below the line.
+---Comment on the current line or visual selection of the CodeDiff view.
+---Always posts into your pending review, starting one if needed, so nothing
+---is visible to others until the review is submitted.
+---The editor opens inline below the line.
 ---@param range? {[1]: integer, [2]: integer} lines to comment on
 function M.comment(range)
   local loc = location(range)
@@ -145,7 +139,8 @@ function M.comment(range)
     vim.cmd("normal! \27")
   end
 
-  pr.current(function(ref)
+  util.run(function()
+    local ref = pr.current()
     -- the PR lookup may have taken a moment: is the pane still showing that file?
     if not vim.api.nvim_win_is_valid(win) or vim.api.nvim_win_get_buf(win) ~= buf then
       return
@@ -166,13 +161,14 @@ function M.comment(range)
       title = title(loc),
       template = template,
       line = loc.line,
-      submit = function(body, done)
+      submit = function(body)
         body = strip and strip(body) or body
         if not body:find("%S") then
           util.warn("Comment is empty")
-          return done(false)
+          return false
         end
-        post(ref, loc, body, done)
+        post(ref, loc, body)
+        return true
       end,
     })
   end)

@@ -14,7 +14,7 @@ Terminals that are already open keep their environment.
 
 ## Requirements
 
-- Neovim 0.11+ on Linux or macOS
+- Neovim 0.13+ on Linux or macOS
 - [snacks.nvim](https://github.com/folke/snacks.nvim)
 - `find`
 
@@ -55,4 +55,6 @@ saved venv is ignored if it no longer exists.
 | Function | |
 |---|---|
 | `pick()` | Pick a venv below the working directory and activate it |
-| `activate(path)` | Activate the venv in `path` |
+| `activate(path, opts?)` | Activate the venv in `path`. `silent = true` skips the notification, `save = false` keeps it out of sessions |
+| `deactivate()` | Deactivate the active venv and forget the picked one |
+| `is_picked()` | Whether the active venv was picked for the project in the working directory |

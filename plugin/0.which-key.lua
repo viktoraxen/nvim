@@ -6,6 +6,9 @@ which_key.setup({
   delay = 1000,
   preset = "helix",
   sort = { "local", "order", "alphanum" },
+  filter = function(mapping)
+    return require("neogit-keys").filter(mapping)
+  end,
   win = {
     no_overlap = false,
     border = "solid",
@@ -42,7 +45,7 @@ which_key.add({
   {
     mode = { "t" },
 
-    { "<C-x>", "<C-\\><C-n>", desc = "Exit terminal mode" },
+    { "<C-q>", "<C-\\><C-n>", desc = "Exit terminal mode" },
   },
   {
     mode = { "v" },

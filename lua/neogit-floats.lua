@@ -5,12 +5,6 @@ local M = {}
 
 local hl = require("highlight-utils")
 
--- Colors instead of links, since Neogit links `NormalFloat` to these in the window's own namespace
-M.highlights = {
-  NeogitNormalFloat = { fg = hl.fg("NormalFloat"), bg = hl.bg("NormalFloat") },
-  NeogitFloatBorder = { fg = hl.fg("FloatBorder"), bg = hl.bg("NormalFloat") },
-}
-
 local MAX_SIZE = 0.8
 local MIN_WIDTH = 35
 
@@ -105,6 +99,12 @@ local function setup_finder()
 end
 
 function M.setup()
+  -- Colors instead of links, since Neogit links `NormalFloat` to these in the window's own namespace
+  hl.set({
+    NeogitNormalFloat = { fg = hl.fg("NormalFloat"), bg = hl.bg("NormalFloat") },
+    NeogitFloatBorder = { fg = hl.fg("FloatBorder"), bg = hl.bg("NormalFloat") },
+  })
+
   setup_finder()
 
   local Buffer = require("neogit.lib.buffer")
@@ -122,6 +122,7 @@ function M.setup()
   end
 
   vim.api.nvim_create_autocmd("FileType", {
+    group = vim.api.nvim_create_augroup("neogit_floats", { clear = true }),
     desc = "Fit Neogit popups to their content",
     pattern = "NeogitPopup",
     callback = function(ev)

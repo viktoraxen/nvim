@@ -37,11 +37,11 @@ local ns = vim.api.nvim_create_namespace("gh_review_comments")
 ---@type table<integer, gh_review.State>
 local state = {}
 
---- Diff panes of each CodeDiff tab, as of its last render.
+---Diff panes of each CodeDiff tab, as of its last render.
 ---@type table<integer, gh_review.Panes>
 local panes = {}
 
---- Review comments of a PR by side, path and line.
+---Review comments of a PR by side, path and line.
 ---@param item snacks.picker.gh.Item
 ---@return gh_review.Index
 local function index_comments(item)
@@ -60,12 +60,12 @@ local function index_comments(item)
         by_path[c.path] = by_path[c.path] or {}
         local list = by_path[c.path][line] or {}
         by_path[c.path][line] = list
-        list[#list + 1] = {
+        table.insert(list, {
           comment = c,
           pending = review.state == "PENDING",
           mine = review.viewerDidAuthor == true,
           outdated = c.line == nil,
-        }
+        })
       end
     end
   end
@@ -81,8 +81,8 @@ local function index_comments(item)
   return index
 end
 
---- Number of review comments on each file, including the ones on the file as a
---- whole, which have no line to be drawn on.
+---Number of review comments on each file, including the ones on the file as a
+---whole, which have no line to be drawn on.
 ---@param item snacks.picker.gh.Item
 ---@return table<string, gh_review.Count>
 local function count_comments(item)
@@ -105,7 +105,7 @@ local function author(c)
   return c.mine and "you" or (c.comment.author and c.comment.author.login or "ghost")
 end
 
---- One-line summary of a thread for the end of the line.
+---One-line summary of a thread for the end of the line.
 ---@param list gh_review.Comment[]
 ---@return string text, string hl
 local function summary(list)
@@ -131,7 +131,7 @@ local function clear(st, buf)
   st.drawn[buf] = nil
 end
 
---- The panes of a tab: from its last render, else asked from codediff.
+---The panes of a tab: from its last render, else asked from codediff.
 ---@param tab integer
 ---@return gh_review.Panes?
 local function panes_of(tab)
@@ -144,7 +144,7 @@ local function panes_of(tab)
   return panes[tab]
 end
 
---- Draw the comments of a tab's PR into its diff panes.
+---Draw the comments of a tab's PR into its diff panes.
 ---@param tab integer
 local function render(tab)
   local st = state[tab]
@@ -183,7 +183,7 @@ local function render(tab)
   end
 end
 
---- Review comments on a file of the PR reviewed in `tab`.
+---Review comments on a file of the PR reviewed in `tab`.
 ---@param tab integer
 ---@param path string
 ---@return gh_review.Count? nil when it has none
@@ -191,7 +191,7 @@ function M.count(tab, path)
   return state[tab] and state[tab].counts[path]
 end
 
---- Forget a tab's comments and clear them from its buffers.
+---Forget a tab's comments and clear them from its buffers.
 ---@param tab integer
 function M.detach(tab)
   local st = state[tab]
@@ -204,7 +204,7 @@ function M.detach(tab)
   panes[tab] = nil
 end
 
---- Detach every tab that is no longer open.
+---Detach every tab that is no longer open.
 ---@param open table<integer, boolean> open tab handles
 function M.detach_closed(open)
   for _, tbl in ipairs({ state, panes }) do
@@ -216,7 +216,7 @@ function M.detach_closed(open)
   end
 end
 
---- Show the comments of `item` in `tab`, if that tab still reviews it.
+---Show the comments of `item` in `tab`, if that tab still reviews it.
 ---@param tab integer
 ---@param item snacks.picker.gh.Item
 local function show_item(tab, item)
@@ -239,53 +239,52 @@ local function show_item(tab, item)
   codediff.redraw_explorer(tab)
 end
 
---- (Re)load the PR's review comments for a CodeDiff tab.
+---(Re)load the PR's review comments for a CodeDiff tab.
+---@async
 ---@param tab integer
 ---@param force? boolean refetch every field from GitHub
 function M.load(tab, force)
   local ref = pr.ref(tab)
-  if not ref then
-    return
+  if ref then
+    show_item(tab, pr.get(ref, force))
   end
-  pr.get(ref, function(item)
-    show_item(tab, item)
-  end, force)
 end
 
---- snacks.gh refreshed `item` (after one of its actions, or a comment posted
---- here): reload the comments and status of every tab reviewing it, with a
---- single fetch.
+---snacks.gh refreshed `item` (after one of its actions, or a comment posted
+---here): reload the comments and status of every tab reviewing it, with a
+---single fetch.
 ---@param item snacks.picker.gh.Item
 function M.on_refresh(item)
   local tabs = {}
   for _, tab in ipairs(vim.api.nvim_list_tabpages()) do
     if pr.same(pr.ref(tab), item) then
-      tabs[#tabs + 1] = tab
+      table.insert(tabs, tab)
     end
   end
   if #tabs == 0 then
     return
   end
   -- refresh() marked the item dirty, so this refetches it
-  pr.get({ repo = item.repo, number = item.number }, function(fresh)
+  util.run(function()
+    local fresh = pr.get({ repo = item.repo, number = item.number })
     for _, tab in ipairs(tabs) do
       show_item(tab, fresh)
     end
   end)
 end
 
---- Refetch the comments and viewed files of the current CodeDiff tab.
+---Refetch the comments and viewed files of the current CodeDiff tab.
 function M.reload()
   local tab = vim.api.nvim_get_current_tabpage()
   local ref = pr.ref(tab)
   if not ref then
     return util.error("This CodeDiff tab is not reviewing a PR")
   end
-  M.load(tab, true)
-  viewed.load(ref)
+  util.run(M.load, tab, true)
+  util.run(viewed.load, ref)
 end
 
---- Show the full comment thread(s) on the cursor line.
+---Show the full comment thread(s) on the cursor line.
 function M.show()
   local pane = comment.pane()
   if not pane then
@@ -304,19 +303,19 @@ function M.show()
     end
     local tags = {}
     if c.pending then
-      tags[#tags + 1] = "pending"
+      table.insert(tags, "pending")
     end
     if c.outdated then
-      tags[#tags + 1] = "outdated"
+      table.insert(tags, "outdated")
     end
     local cm = c.comment
     if cm.startLine and cm.startLine ~= cm.line then
-      tags[#tags + 1] = ("lines %d-%d"):format(cm.startLine, cm.line or cm.originalLine)
+      table.insert(tags, ("lines %d-%d"):format(cm.startLine, cm.line or cm.originalLine))
     end
     local when = cm.created and os.date("%Y-%m-%d %H:%M", cm.created) or ""
     local tag = #tags > 0 and ("  _" .. table.concat(tags, ", ") .. "_") or ""
-    lines[#lines + 1] = ("**%s** %s%s"):format(author(c), when, tag)
-    lines[#lines + 1] = ""
+    table.insert(lines, ("**%s** %s%s"):format(author(c), when, tag))
+    table.insert(lines, "")
     vim.list_extend(lines, vim.split(cm.body or "", "\n"))
   end
 
@@ -337,13 +336,14 @@ function M.show()
   })
 end
 
---- Redraw whenever CodeDiff renders a file: it swaps and fills its pane
---- buffers asynchronously, and fires `CodeDiffRender` once they are ready.
+---Redraw whenever CodeDiff renders a file: it swaps and fills its pane
+---buffers asynchronously, and fires `CodeDiffRender` once they are ready.
 ---@param group integer augroup
 function M.setup(group)
   vim.api.nvim_create_autocmd("User", {
-    pattern = codediff.events.render,
     group = group,
+    pattern = codediff.events.render,
+    desc = "Draw the review comments",
     callback = function(ev)
       local data = ev.data or {}
       local tab = data.tabpage

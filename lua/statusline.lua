@@ -1,6 +1,7 @@
 local M = {}
 
 local filetype_display = require("filetype-display")
+local git = require("git")
 local hl = require("highlight-utils")
 
 local mode_map = {
@@ -68,27 +69,24 @@ local function update_git_branch(force)
 
   _git_cwd = cwd
 
-  -- The directory may have been deleted, e.g. with its worktree. vim.system would throw.
+  -- The directory may have been deleted, e.g. with its worktree. Then the path is empty or gone.
   if vim.fn.isdirectory(cwd) == 0 then
     _git_branch = nil
     vim.cmd.redrawstatus()
     return
   end
 
-  vim.system({ "git", "rev-parse", "--abbrev-ref", "HEAD" }, { cwd = cwd, text = true }, function(result)
-    vim.schedule(function()
+  vim.async
+    .run(function()
+      local ok, output = pcall(git.run, cwd, { "rev-parse", "--abbrev-ref", "HEAD" })
       if cwd ~= _git_cwd then
         return -- the directory changed in the meantime
       end
-      if result.code == 0 and result.stdout then
-        local branch = vim.trim(result.stdout)
-        _git_branch = branch ~= "" and branch or nil
-      else
-        _git_branch = nil
-      end
+      local branch = ok and vim.trim(output) or ""
+      _git_branch = branch ~= "" and branch or nil
       vim.cmd.redrawstatus()
     end)
-  end)
+    :raise_on_error()
 end
 
 local function pad(width, content, max_width)

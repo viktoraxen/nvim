@@ -25,14 +25,16 @@ local function is_directory(path)
 end
 
 ---All worktrees of the repo that `dir` is in. Git lists the main checkout first.
+---@async
 ---@return worktrees.Worktree[]? worktrees, string? err
 function M.list(dir)
+  local cwd = vim.fn.getcwd() -- empty if the directory was deleted
+  local current = cwd ~= "" and vim.fs.root(cwd, ".git") or nil
   local ok, output = pcall(git.run, dir, { "worktree", "list", "--porcelain", "-z" })
   if not ok then
     return nil, output
   end
 
-  local current = vim.fs.root(vim.fn.getcwd(), ".git")
   local worktrees = {}
   local worktree
   for line in vim.gsplit(output, "\0") do
@@ -71,8 +73,8 @@ end
 ---@return string?
 function M.find_unsaved(worktree)
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.bo[buf].modified and vim.bo[buf].buftype == "" then
-      local name = vim.api.nvim_buf_get_name(buf)
+    local name = vim.api.nvim_buf_get_name(buf)
+    if name ~= "" and vim.bo[buf].modified and vim.bo[buf].buftype == "" then
       local file = vim.fs.relpath(worktree.path, vim.uv.fs_realpath(name) or name)
       local in_nested = file
         and vim.iter(worktree.nested):any(function(nested)
@@ -87,6 +89,7 @@ end
 
 ---Counts what git status reports. The state also has the size and time of each file, to notice
 ---when a file that was already changed is changed again.
+---@async
 local function check_files(path)
   local status = git.run(path, {
     "status",
@@ -117,6 +120,7 @@ local function check_files(path)
 end
 
 ---The commits that only a detached HEAD keeps, one per line.
+---@async
 local function find_loose_commits(worktree)
   local dir, head = worktree.repo, worktree.head
   if is_directory(worktree.path) then
@@ -132,6 +136,7 @@ local function find_loose_commits(worktree)
 end
 
 ---Finds what removing the worktree would lose. Returns an error if it can't or shouldn't be removed.
+---@async
 ---@param worktree worktrees.Worktree
 ---@return worktrees.Risks? risks, string? err
 function M.check(worktree)
@@ -156,11 +161,6 @@ function M.check(worktree)
     return nil, "Cannot remove, it has other worktrees inside:\n" .. table.concat(worktree.nested, "\n")
   end
 
-  local unsaved = M.find_unsaved(worktree)
-  if unsaved then
-    return nil, ("Cannot remove, `%s` has unsaved changes"):format(unsaved)
-  end
-
   local ok, result = pcall(function()
     local files, ignored, state = 0, 0, ""
     if is_directory(path) then
@@ -178,14 +178,21 @@ function M.check(worktree)
   if not ok then
     return nil, "Cannot tell what would be lost:\n" .. result
   end
+
+  -- Last, since buffers can change while git runs
+  local unsaved = M.find_unsaved(worktree)
+  if unsaved then
+    return nil, ("Cannot remove, `%s` has unsaved changes"):format(unsaved)
+  end
   return result
 end
 
 ---Removes the worktree but keeps its branch. Only overrides git's own checks for the given risks.
+---Throws if git fails.
+---@async
 ---@param worktree worktrees.Worktree
 ---@param risks worktrees.Risks From M.check
----@param callback fun(err?: string)
-function M.remove(worktree, risks, callback)
+function M.remove(worktree, risks)
   -- Without this setting, git's own check could miss untracked files
   local args = { "-c", "status.showUntrackedFiles=normal", "worktree", "remove" }
   if risks.lock_reason then
@@ -196,11 +203,7 @@ function M.remove(worktree, risks, callback)
   end
   vim.list_extend(args, { "--", worktree.path })
 
-  git.async(function()
-    git.await(worktree.repo, args)
-  end, function(_, err)
-    callback(err)
-  end)
+  git.run(worktree.repo, args)
 end
 
 return M

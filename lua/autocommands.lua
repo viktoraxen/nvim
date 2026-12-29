@@ -57,6 +57,36 @@ vim.api.nvim_create_autocmd("FileType", {
   command = "wincmd L",
 })
 
+vim.api.nvim_create_autocmd({ "FileType", "BufWinEnter" }, {
+  desc = "Wrap markdown files without breaking words",
+  callback = function(args)
+    if vim.bo[args.buf].filetype ~= "markdown" or vim.bo[args.buf].buftype ~= "" then
+      return
+    end
+
+    for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
+      if not vim.wo[win].diff then
+        vim.wo[win][0].wrap = true
+        vim.wo[win][0].linebreak = true
+      end
+    end
+  end,
+})
+
+vim.api.nvim_create_autocmd("LspAttach", {
+  desc = "Prefer LSP folding when the server supports it",
+  callback = function(args)
+    local client = vim.lsp.get_client_by_id(args.data.client_id)
+    if not client or not client:supports_method("textDocument/foldingRange") then
+      return
+    end
+
+    for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
+      vim.wo[win][0].foldexpr = vim.lsp.foldexpr
+    end
+  end,
+})
+
 vim.api.nvim_create_autocmd("VimResized", {
   desc = "Resize splits when windows resizes",
   command = "wincmd =",

@@ -19,7 +19,7 @@ local commands = {
 vim.api.nvim_create_user_command("GhReview", function(args)
   local fn = commands[args.fargs[1] or "current"]
   if not fn then
-    return vim.notify("GhReview: unknown subcommand " .. args.fargs[1], vim.log.levels.ERROR)
+    return require("gh-review.util").error("Unknown subcommand " .. args.fargs[1])
   end
   if fn == "comment" and args.range > 0 then
     return require("gh-review").comment({ args.line1, args.line2 })

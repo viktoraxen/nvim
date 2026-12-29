@@ -46,6 +46,10 @@ return {
   layout = layouts.adaptive_width(layouts.wide, layouts.narrow),
   matcher = { frecency = true },
   ui_select = true,
+  config = function(opts)
+    require("picker-footer").add(opts)
+    require("picker-diff").setup()
+  end,
   layouts = { select = layouts.vscode },
   formatters = { file = { filename_first = true, truncate = "left" } },
   sources = {
