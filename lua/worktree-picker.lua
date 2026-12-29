@@ -303,13 +303,12 @@ local mappings = {
 ---worktree and <a-d> opens it in CodeDiff. <c-x> twice removes it but keeps its branch, <Esc> or
 ---moving to another worktree after the first <c-x> cancels.
 function M.open()
-  local actions, keys, footer = {}, {}, {}
+  local actions, keys, labeled = {}, {}, {}
   for _, mapping in ipairs(mappings) do
     actions[mapping.name] = mapping.run
     keys[mapping.key] = { mapping.name, mode = { "n", "i" }, desc = mapping.desc }
     if mapping.label then
-      table.insert(footer, { " " .. mapping.key:lower() .. " ", "SnacksFooterKey" })
-      table.insert(footer, { mapping.label .. " ", "SnacksPickerComment" })
+      table.insert(labeled, mapping)
     end
   end
 
@@ -329,7 +328,7 @@ function M.open()
       input = { keys = keys },
       list = { keys = keys },
       -- The footer should hold true when the preview is focused too
-      preview = { keys = keys, footer = footer },
+      preview = { keys = keys, footer = require("picker-footer").build(labeled) },
     },
   })
 end

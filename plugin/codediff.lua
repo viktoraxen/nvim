@@ -37,6 +37,8 @@ vim.schedule(function()
     { "<leader>gdH", ":CodeDiff history --base WORKING<cr>", desc = "History - WORKING" },
   })
 
+  require("codediff-help").setup()
+
   -- Last, since it depends on CodeDiff's internals
   require("codediff-tabs").setup()
 end)
