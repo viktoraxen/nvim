@@ -1,32 +1,19 @@
---- Activates the virtual environment of the project, and deactivates it when the project is left.
---- Other environments are picked, and restored with the session, by venv.nvim.
+---Activates the virtual environment of the project, and deactivates it when the project is left.
+---Other environments are picked, and restored with the session, by venv.nvim.
 local M = {}
 
----@param venv string? nil to only deactivate the current one
-local function set_venv(venv)
-  local old = vim.env.VIRTUAL_ENV
-  local dirs = vim.split(vim.env.PATH or "", ":", { plain = true })
-
-  if old then
-    dirs = vim.tbl_filter(function(dir)
-      return dir ~= old .. "/bin"
-    end, dirs)
-  end
-  if venv then
-    table.insert(dirs, 1, venv .. "/bin")
-  end
-
-  vim.env.PATH = table.concat(dirs, ":")
-  vim.env.VIRTUAL_ENV = venv
-end
-
----Activates the environment in the current directory, if there is one.
+---Activates the environment in the current directory, if there is one and no other was picked.
 function M.activate()
+  local venv = require("venv")
+  if venv.is_picked() then
+    return
+  end
   for _, name in ipairs({ ".venv", "venv", "env" }) do
-    local venv = vim.fn.getcwd() .. "/" .. name
-    if vim.fn.executable(venv .. "/bin/python") == 1 then
-      if vim.env.VIRTUAL_ENV ~= venv then
-        set_venv(venv)
+    local path = vim.fs.joinpath(vim.fn.getcwd(), name)
+    if vim.fn.executable(path .. "/bin/python") == 1 then
+      if vim.env.VIRTUAL_ENV ~= path then
+        -- Not saved, since that would replace the picked one before the session has restored it
+        venv.activate(path, { silent = true, save = false })
       end
       return
     end
@@ -34,11 +21,7 @@ function M.activate()
 end
 
 function M.leave()
-  if vim.env.VIRTUAL_ENV then
-    set_venv(nil)
-  end
-  -- Stored in sessions by venv.nvim
-  vim.g.VenvSession = nil
+  require("venv").deactivate()
 end
 
 ---Needed when the directory didn't change, which is otherwise what activates it.

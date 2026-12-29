@@ -26,68 +26,36 @@ local repo_variables = {
 ---@field stdin? string
 ---@field ok_codes? integer[] Exit codes that aren't errors, only 0 by default
 
-local function start(dir, args, opts, on_exit)
-  local env = vim.fn.environ()
-  for _, name in ipairs(repo_variables) do
-    env[name] = nil
-  end
-  -- Not text mode, since that would strip carriage returns from patches
-  return vim.system(
-    vim.list_extend({ "git", "-C", dir }, args),
-    { env = vim.tbl_extend("force", env, opts.env or {}), clear_env = true, stdin = opts.stdin },
-    on_exit
-  )
-end
-
-local function output(result, opts)
-  if not vim.list_contains(opts.ok_codes or { 0 }, result.code) then
-    local message = vim.trim(result.stderr)
-    error(message ~= "" and message or ("git failed with exit code " .. result.code), 0)
-  end
-  return result.stdout, result.code
-end
-
----Runs git and waits for it. Throws if git fails.
+---Runs git in a `vim.async` task and returns on the main loop. Throws if git fails.
+---@async
+---@param dir string
+---@param args string[]
 ---@param opts? git.Opts
 ---@return string stdout, integer code
 function M.run(dir, args, opts)
   opts = opts or {}
-  return output(start(dir, args, opts):wait(), opts)
-end
+  local env = vim.fn.environ()
+  for _, name in ipairs(repo_variables) do
+    env[name] = nil
+  end
 
----Like run, but without blocking nvim. Must be called in M.async.
----@param opts? git.Opts
----@return string stdout, integer code
-function M.await(dir, args, opts)
-  opts = opts or {}
-  local co = coroutine.running()
-  start(
-    dir,
-    args,
-    opts,
-    vim.schedule_wrap(function(result)
-      coroutine.resume(co, result)
-    end)
+  -- Not text mode, since that would strip carriage returns from patches
+  local result = vim.async.await(
+    3,
+    vim.system,
+    vim.list_extend({ "git", "-C", dir }, args),
+    { env = vim.tbl_extend("force", env, opts.env or {}), clear_env = true, stdin = opts.stdin }
   )
-  return output(coroutine.yield(), opts)
-end
+  vim.async.await(vim.schedule)
 
----Runs `fn` in a coroutine and calls back with what it returns or throws.
----@generic T
----@param fn fun(): T
----@param callback fun(result?: T, err?: string)
-function M.async(fn, callback)
-  coroutine.wrap(function()
-    local ok, result = pcall(fn)
-    -- Outside of the coroutine, which would hide errors in the callback
-    vim.schedule(function()
-      if ok then
-        callback(result)
-      else
-        callback(nil, result)
-      end
-    end)
-  end)()
+  -- The exit code is 0 if a signal killed git
+  if result.signal ~= 0 then
+    error("git was killed by signal " .. result.signal, 0)
+  elseif not vim.list_contains(opts.ok_codes or { 0 }, result.code) then
+    local message = vim.trim(result.stderr)
+    error(message ~= "" and message or ("git failed with exit code " .. result.code), 0)
+  end
+  return result.stdout, result.code
 end
 
 return M

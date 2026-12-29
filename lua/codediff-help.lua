@@ -1,4 +1,7 @@
 ---Adds sections to the help window of CodeDiff (g?), which only lists CodeDiff's own keys.
+---
+---CodeDiff has no public way to do this, so this relies on the filetype and layout of that window. If
+---they change, the sections are missing or don't line up, but the rest of the help still works.
 local M = {}
 
 -- As wide as in the help window, so that the keys line up
@@ -6,15 +9,15 @@ local KEY_COLUMN = 14
 
 local ns = vim.api.nvim_create_namespace("codediff_help_sections")
 
----@class CodeDiffHelpSection
+---@class codediff_help.Section
 ---@field title string
 ---@field keys { [1]: string, desc: string }[]
 ---@field enabled? fun(): boolean whether to show it in the current tab
 
-local sections = {} ---@type CodeDiffHelpSection[]
+local sections = {} ---@type codediff_help.Section[]
 
 ---@param buf integer
----@param section CodeDiffHelpSection
+---@param section codediff_help.Section
 local function append(buf, section)
   local lines, marks = { "", (" "):rep(KEY_COLUMN + 1) .. section.title }, {}
   table.insert(marks, { 1, 0, #lines[2], "CodeDiffHelpSection" })
@@ -54,7 +57,7 @@ local function resize(win, buf)
   })
 end
 
----@param section CodeDiffHelpSection
+---@param section codediff_help.Section
 function M.add(section)
   table.insert(sections, section)
 end

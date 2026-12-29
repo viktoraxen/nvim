@@ -1,7 +1,10 @@
---- Lets sessions remember Sidekick windows.
---- `:mksession` can't save them: it only stores the program of a terminal, not its arguments, so
---- they came back as a blank zellij. Instead, each Sidekick window shows an empty placeholder buffer
---- while the session is saved. When the session is loaded, the agent opens where the placeholder is.
+---Lets sessions remember Sidekick windows.
+---`:mksession` can't save them: it only stores the program of a terminal, not its arguments, so
+---they came back as a blank zellij. Instead, each Sidekick window shows an empty placeholder buffer
+---while the session is saved. When the session is loaded, the agent opens where the placeholder is.
+---
+---Sidekick has no public way to do this, so this uses its internal modules. Look here first if
+---sessions break after an update.
 local M = {}
 
 local PREFIX = "sidekick://"
@@ -50,7 +53,8 @@ local function show_placeholders(terminal_module)
       vim.api.nvim_buf_set_name(placeholder, name)
       vim.bo[placeholder].bufhidden = "wipe"
       vim.b[placeholder].keep_in_session = true
-      swapped[#swapped + 1] = { win = terminal.win, buf = terminal.buf, buflisted = vim.bo[terminal.buf].buflisted }
+      local buflisted = vim.bo[terminal.buf].buflisted
+      table.insert(swapped, { win = terminal.win, buf = terminal.buf, buflisted = buflisted })
       set_buf(terminal.win, placeholder)
     end
     -- Listed buffers are saved even if they are hidden
@@ -160,7 +164,7 @@ local function restore()
         ok, err = pcall(attach, win, name, cwd)
       end
       if not ok then
-        vim.notify("Could not restore Sidekick: " .. tostring(err), vim.log.levels.ERROR)
+        vim.notify("Could not restore the window: " .. tostring(err), vim.log.levels.ERROR, { title = "Sidekick" })
       end
       -- Also closes the window if the agent could not be opened in it
       if vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == placeholder then

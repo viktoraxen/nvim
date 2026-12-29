@@ -1,12 +1,12 @@
---- Switches between projects, and owns what happens when one is saved, left and entered.
+---Switches between projects, and owns what happens when one is saved, left and entered.
 local M = {}
 
---- What belongs to a project besides its files. To keep one more thing per project, add a module
---- with any of these functions:
----   before_save  prepare for `:mksession`
----   after_save   undo `before_save`, also called if saving failed
----   leave        the project is about to be closed
----   enter        another project was opened
+---What belongs to a project besides its files. To keep one more thing per project, add a module
+---with any of these functions:
+---  before_save  prepare for `:mksession`
+---  after_save   undo `before_save`, also called if saving failed
+---  leave        the project is about to be closed
+---  enter        another project was opened
 local PARTS = { "sidekick-session", "terminal-session", "venv-session" }
 
 local saving = false

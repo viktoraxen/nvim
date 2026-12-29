@@ -8,7 +8,7 @@ local M = {}
 -- No `force` below: snacks.gh refetches a PR's reviews on every lookup, so
 -- `pendingReview` is current without refetching everything else.
 
---- Start a pending review: comments then collect into it until submitted.
+---Start a pending review: comments then collect into it until submitted.
 function M.start()
   local win = vim.api.nvim_get_current_win()
   util.run(function()
@@ -20,7 +20,7 @@ function M.start()
   end)
 end
 
---- Submit the pending review, or review directly when there is none.
+---Submit the pending review, or review directly when there is none.
 function M.submit()
   local win = vim.api.nvim_get_current_win()
   util.run(function()
@@ -41,7 +41,7 @@ function M.submit()
   end)
 end
 
---- All snacks.gh actions for the PR (merge, labels, reactions, …).
+---All snacks.gh actions for the PR (merge, labels, reactions, …).
 function M.actions()
   local win = vim.api.nvim_get_current_win()
   util.run(function()
@@ -49,7 +49,7 @@ function M.actions()
   end)
 end
 
---- Open the PR conversation (description, comments, reviews) in a new tab.
+---Open the PR conversation (description, comments, reviews) in a new tab.
 function M.open()
   util.run(function()
     local ref = pr.current()
@@ -57,7 +57,7 @@ function M.open()
   end)
 end
 
---- Statusline text for the PR reviewed in the current tab, if any.
+---Statusline text for the PR reviewed in the current tab, if any.
 ---@return string? text, string? hl
 function M.status()
   local st = vim.t.gh_review_status ---@type gh_review.Status?

@@ -9,12 +9,13 @@ local M = {}
 
 ---@class gh_review.DiffView
 ---@field tab integer
+---@field root string? repository root
 ---@field path string repo-relative path of the file shown, "" when none
 ---@field LEFT {buf: integer?, win: integer?} old side; empty in the inline layout
 ---@field RIGHT {buf: integer?, win: integer?} new side
 
---- A repo-relative path, or "" for none: GitHub only knows repo files, and
---- codediff falls back to absolute paths for files outside the repository.
+---A repo-relative path, or "" for none: GitHub only knows repo files, and
+---codediff falls back to absolute paths for files outside the repository.
 ---@param path string?
 ---@return string
 local function relative(path)
@@ -24,7 +25,7 @@ local function relative(path)
   return path
 end
 
---- The CodeDiff view of a tab, if it has one.
+---The CodeDiff view of a tab, if it has one.
 ---@param tab? integer defaults to the current tab
 ---@return gh_review.DiffView?
 function M.view(tab)
@@ -46,6 +47,7 @@ function M.view(tab)
   local inline = sess.layout == "inline" or original.bufnr == modified.bufnr
   return {
     tab = tab,
+    root = sess.git_root,
     path = path,
     LEFT = inline and {} or { buf = original.bufnr, win = original.winid },
     RIGHT = { buf = modified.bufnr, win = modified.winid },
@@ -58,7 +60,7 @@ function M.is_diff_tab(tab)
   return M.view(tab) ~= nil
 end
 
---- Diff side shown in `win`, if it is a diff pane of `view`.
+---Diff side shown in `win`, if it is a diff pane of `view`.
 ---@param view gh_review.DiffView
 ---@param win integer
 ---@return "LEFT"|"RIGHT"?
@@ -70,7 +72,7 @@ function M.side_of(view, win)
   end
 end
 
---- Panes of a `User CodeDiffRender` event: {LEFT = buf?, RIGHT = buf, path}.
+---Panes of a `User CodeDiffRender` event: {LEFT = buf?, RIGHT = buf, path}.
 ---@param data table event data
 ---@return {LEFT?: integer, RIGHT?: integer, path: string}
 function M.render_panes(data)
@@ -82,8 +84,8 @@ function M.render_panes(data)
   }
 end
 
---- Open the explorer diff of the working tree of `root` against the merge
---- base of `base`.
+---Open the explorer diff of the working tree of `root` against the merge
+---base of `base`.
 ---@param root string repository root
 ---@param base string revision
 ---@return boolean ok, string? err
@@ -92,7 +94,7 @@ function M.open_merge_base(root, base)
   return ok, not ok and tostring(err) or nil
 end
 
---- The explorer of a tab, if it has one (internal to codediff).
+---The explorer of a tab, if it has one (internal to codediff).
 ---@param tab integer
 ---@return {tree: table, winid: integer?}?
 local function explorer(tab)
@@ -112,7 +114,7 @@ local function explorer(tab)
   end
 end
 
---- Is the current window the explorer of the current tab?
+---Is the current window the explorer of the current tab?
 ---@return boolean
 function M.in_explorer()
   local ok, codediff = pcall(require, "codediff")
@@ -120,7 +122,7 @@ function M.in_explorer()
   return sess and sess.explorer ~= nil and sess.explorer.winid == vim.api.nvim_get_current_win() or false
 end
 
---- Repo-relative path of the file under the cursor in the explorer.
+---Repo-relative path of the file under the cursor in the explorer.
 ---@return string? path nil on a directory or heading
 function M.explorer_file()
   local view = explorer(vim.api.nvim_get_current_tabpage())
@@ -137,15 +139,15 @@ local badges ---@type gh_review.Badges?
 local rendering ---@type integer? tab whose explorer is being rendered
 local formatter ---@type function? our file formatter
 
---- Show segments before the status of the files in the explorer. Drawn by
---- `redraw_explorer`, and from then on whenever codediff renders that explorer.
+---Show segments before the status of the files in the explorer. Drawn by
+---`redraw_explorer`, and from then on whenever codediff renders that explorer.
 ---@param fn gh_review.Badges
 function M.set_badges(fn)
   badges = fn
 end
 
---- Wrap the explorer's file formatter (`:h codediff-explorer-line-formatters`),
---- keeping the one the user configured.
+---Wrap the explorer's file formatter (`:h codediff-explorer-line-formatters`),
+---keeping the one the user configured.
 ---@return boolean ok
 local function wrap_formatter()
   local ok, config = pcall(require, "codediff.config")
@@ -179,7 +181,7 @@ local function wrap_formatter()
   return true
 end
 
---- Redraw the explorer of a tab with up-to-date badges.
+---Redraw the explorer of a tab with up-to-date badges.
 ---@param tab integer
 function M.redraw_explorer(tab)
   local view = badges and explorer(tab)
@@ -210,7 +212,7 @@ M.events = {
   render = "CodeDiffRender", -- {tabpage, path, original_bufnr, modified_bufnr, layout}
 }
 
---- Health of every touchpoint: {ok, msg}.
+---Health of every touchpoint: {ok, msg}.
 ---@return {ok: boolean, msg: string}[]
 function M.check()
   local ok, codediff = pcall(require, "codediff")

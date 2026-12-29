@@ -52,8 +52,5 @@ vim.schedule(function()
     NeogitFloatHeaderHighlight = { fg = hl.fg("Operator"), bold = true },
   })
 
-  local floats = require("neogit-floats")
-
-  hl.set(floats.highlights)
-  floats.setup()
+  require("neogit-floats").setup()
 end)

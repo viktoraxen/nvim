@@ -30,14 +30,14 @@ local function actions()
   return ok and type(Actions) == "table" and type(Actions.actions) == "table" and Actions or nil
 end
 
---- `owner/name` of a GitHub URL.
+---`owner/name` of a GitHub URL.
 ---@param url string
 ---@return string?
 function M.repo_of(url)
   return url:match("^https?://[^/]+/([^/]+/[^/]+)")
 end
 
---- Run gh and return its stdout.
+---Run gh and return its stdout.
 ---@async
 ---@param args string[]
 ---@param opts? {cwd?: string, stdin?: string}
@@ -46,7 +46,7 @@ function M.gh(args, opts)
   return util.system(vim.list_extend({ "gh" }, args), opts)
 end
 
---- Run a GitHub GraphQL query and return its data.
+---Run a GitHub GraphQL query and return its data.
 ---@async
 ---@param query string
 ---@param variables table
@@ -84,9 +84,9 @@ local function view(ref, force)
   end)
 end
 
---- Fetch a PR item (incl. headRefOid, baseRefName, reviews and pendingReview)
---- through snacks.gh, so it shares snacks' cache and refresh. Callers asking
---- while a fetch of the same PR is running share it.
+---Fetch a PR item (incl. headRefOid, baseRefName, reviews and pendingReview)
+---through snacks.gh, so it shares snacks' cache and refresh. Callers asking
+---while a fetch of the same PR is running share it.
 ---@async
 ---@param ref gh_review.Ref
 ---@param force? boolean bypass the snacks.gh cache
@@ -114,7 +114,7 @@ function M.get_pr(ref, force)
   return item
 end
 
---- The PR of the checked-out branch.
+---The PR of the checked-out branch.
 ---@async
 ---@param cwd string
 ---@return gh_review.Ref
@@ -131,7 +131,7 @@ function M.current_pr(cwd)
   return { repo = repo, number = data.number }
 end
 
---- Tell snacks.gh a PR changed, so its cache and gh:// buffers update.
+---Tell snacks.gh a PR changed, so its cache and gh:// buffers update.
 ---@param item snacks.picker.gh.Item
 function M.refresh(item)
   local Api = api()
@@ -140,8 +140,8 @@ function M.refresh(item)
   end
 end
 
---- Call `fn(item)` after snacks.gh refreshes a PR, which it does after each of
---- its actions (start/submit review, …).
+---Call `fn(item)` after snacks.gh refreshes a PR, which it does after each of
+---its actions (start/submit review, …).
 ---@param fn fun(item: snacks.picker.gh.Item)
 function M.on_refresh(fn)
   local Api = api()
@@ -159,7 +159,7 @@ function M.on_refresh(fn)
   end
 end
 
---- Run a snacks.gh action by name on a PR, falling back to the actions picker.
+---Run a snacks.gh action by name on a PR, falling back to the actions picker.
 ---@param name string
 ---@param item snacks.picker.gh.Item
 ---@param win? integer window the action was started from
@@ -175,7 +175,7 @@ function M.run_action(name, item, win)
   end
 end
 
---- Add an entry to the snacks.gh actions menu (<cr> on a PR in pickers and gh:// buffers).
+---Add an entry to the snacks.gh actions menu (<cr> on a PR in pickers and gh:// buffers).
 ---@param name string
 ---@param spec table
 function M.add_action(name, spec)
@@ -187,12 +187,12 @@ function M.add_action(name, spec)
   end
 end
 
---- Health of every touchpoint: {ok, msg}.
+---Health of every touchpoint: {ok, msg}.
 ---@return {ok: boolean, msg: string}[]
 function M.check()
   local res = {}
   local function check(ok, msg)
-    res[#res + 1] = { ok = ok and true or false, msg = msg }
+    table.insert(res, { ok = ok and true or false, msg = msg })
   end
   local Api = api()
   check(Api, "Snacks.gh.api")

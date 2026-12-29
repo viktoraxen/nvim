@@ -17,8 +17,8 @@ local M = {}
 ---@type {ref: gh_review.Ref, root: string, time: integer}?
 local expected -- PR whose CodeDiff view is being opened
 
---- Fetch the full PR item. snacks.gh refetches its reviews every time, so
---- `pendingReview` is current; other fields may come from its cache.
+---Fetch the full PR item. snacks.gh refetches its reviews every time, so
+---`pendingReview` is current; other fields may come from its cache.
 ---@async
 ---@param ref gh_review.Ref
 ---@param force? boolean refetch every field
@@ -40,7 +40,7 @@ function M.ref(tab)
   return vim.api.nvim_tabpage_is_valid(tab) and vim.t[tab].gh_review or nil
 end
 
---- Tag a CodeDiff tab with the PR it reviews; `nil` forgets it.
+---Tag a CodeDiff tab with the PR it reviews; `nil` forgets it.
 ---@param tab integer
 ---@param ref gh_review.Ref?
 function M.set_ref(tab, ref)
@@ -53,9 +53,9 @@ function M.set_ref(tab, ref)
   end
 end
 
---- The PR being reviewed in the current tab: the one opened with `review()`,
---- else the PR of the checked-out branch. Only CodeDiff tabs remember their
---- PR: elsewhere the branch may change, so it is looked up every time.
+---The PR being reviewed in the current tab: the one opened with `review()`,
+---else the PR of the checked-out branch. Only CodeDiff tabs remember their
+---PR: elsewhere the branch may change, so it is looked up every time.
 ---@async
 ---@return gh_review.Ref
 function M.current()
@@ -71,7 +71,7 @@ function M.current()
   return ref
 end
 
---- Remember the review state of a tab's PR for the statusline.
+---Remember the review state of a tab's PR for the statusline.
 ---@param tab integer
 ---@param item snacks.picker.gh.Item
 function M.set_status(tab, item)
@@ -87,7 +87,7 @@ function M.set_status(tab, item)
   vim.cmd.redrawstatus()
 end
 
---- The full item of the current tab's PR.
+---The full item of the current tab's PR.
 ---@async
 ---@param force? boolean
 ---@return snacks.picker.gh.Item
@@ -98,19 +98,19 @@ function M.current_item(force)
   return item
 end
 
---- The next CodeDiff explorer to open in `root` reviews `ref`.
+---The next CodeDiff explorer to open in `root` reviews `ref`.
 ---@param ref gh_review.Ref
 ---@param root string
 function M.expect(ref, root)
   expected = { ref = ref, root = root, time = os.time() }
 end
 
---- Forget the PR expected by the next CodeDiff view (it failed to open).
+---Forget the PR expected by the next CodeDiff view (it failed to open).
 function M.unexpect()
   expected = nil
 end
 
---- The PR expected by a CodeDiff view that just opened in `tab`, if any.
+---The PR expected by a CodeDiff view that just opened in `tab`, if any.
 ---@param tab integer
 ---@param mode? string codediff view mode
 ---@return gh_review.Ref?
@@ -123,9 +123,8 @@ function M.take_expected(tab, mode)
   if os.time() - e.time > config.options.pending_timeout then
     return
   end
-  local ok, cd = pcall(require, "codediff")
-  local sess = ok and cd.get_session(tab)
-  local root = sess and sess.git_root
+  local view = codediff.view(tab)
+  local root = view and view.root
   local real = function(p)
     return vim.uv.fs_realpath(p) or vim.fs.normalize(p)
   end

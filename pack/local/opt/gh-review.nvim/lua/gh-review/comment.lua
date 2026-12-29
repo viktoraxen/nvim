@@ -14,7 +14,7 @@ local M = {}
 ---@field start_line? integer first line, for a multi-line range
 ---@field code string[] the commented lines
 
---- File and side (LEFT = old, RIGHT = new) of the diff pane under the cursor.
+---File and side (LEFT = old, RIGHT = new) of the diff pane under the cursor.
 ---@return {path: string, side: "LEFT"|"RIGHT"}?
 function M.pane()
   local view = codediff.view()
@@ -31,7 +31,7 @@ function M.pane()
   return { path = view.path, side = side }
 end
 
---- Where the cursor/selection sits in the diff, in GitHub review terms.
+---Where the cursor/selection sits in the diff, in GitHub review terms.
 ---@param range? {[1]: integer, [2]: integer} lines, else the cursor line or visual selection
 ---@return gh_review.Location?
 local function location(range)
@@ -84,9 +84,9 @@ local function title(loc)
   return ("Comment on %s line %s%d"):format(loc.path, s, loc.line)
 end
 
---- Post `body` at `loc` into your pending review on the PR, starting one if
---- there is none. Which of the two is decided now, from a fresh fetch, so a
---- review started or submitted meanwhile (here or on GitHub) is respected.
+---Post `body` at `loc` into your pending review on the PR, starting one if
+---there is none. Which of the two is decided now, from a fresh fetch, so a
+---review started or submitted meanwhile (here or on GitHub) is respected.
 ---@async
 ---@param ref gh_review.Ref
 ---@param loc gh_review.Location
@@ -123,10 +123,10 @@ local function post(ref, loc, body)
   end)
 end
 
---- Comment on the current line or visual selection of the CodeDiff view.
---- Always posts into your pending review, starting one if needed, so nothing
---- is visible to others until the review is submitted.
---- The editor opens inline below the line.
+---Comment on the current line or visual selection of the CodeDiff view.
+---Always posts into your pending review, starting one if needed, so nothing
+---is visible to others until the review is submitted.
+---The editor opens inline below the line.
 ---@param range? {[1]: integer, [2]: integer} lines to comment on
 function M.comment(range)
   local loc = location(range)

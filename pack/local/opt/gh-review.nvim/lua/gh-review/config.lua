@@ -1,3 +1,5 @@
+local util = require("gh-review.util")
+
 ---@class gh_review.Config
 ---@field pending_timeout integer seconds a PR waits for its CodeDiff view to open
 ---@field statusline boolean track the PR review status of CodeDiff tabs for `status()`
@@ -37,7 +39,7 @@ function M.setup(opts)
   M.options = vim.tbl_deep_extend("force", vim.deepcopy(defaults), opts or {})
   local sign = M.options.comments.sign
   if type(sign) ~= "string" or vim.fn.strdisplaywidth(sign) > 2 then
-    vim.notify("gh-review: comments.sign must be at most 2 cells wide, using the default", vim.log.levels.WARN)
+    util.warn("comments.sign must be at most 2 cells wide, using the default")
     M.options.comments.sign = defaults.comments.sign
   end
 end

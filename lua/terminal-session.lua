@@ -1,5 +1,5 @@
---- Keeps `:terminal` buffers out of sessions, and hides them while another project is open.
---- A session only stores their command, which would run again when the buffer is opened.
+---Keeps `:terminal` buffers out of sessions, and hides them while another project is open.
+---A session only stores their command, which would run again when the buffer is opened.
 local M = {}
 
 ---Terminals that are unlisted while a session is saved

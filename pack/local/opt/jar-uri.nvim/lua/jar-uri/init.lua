@@ -6,8 +6,8 @@
 -- sources jar give a compiled .class instead, which the server decompiles.
 local M = {}
 
---- Split a buffer name into the jar's path and the entry inside it. Accepts
---- jar:file:///…/lib.jar!/pkg/File.kt and plain …/lib.jar!/pkg/File.kt.
+---Split a buffer name into the jar's path and the entry inside it. Accepts
+---jar:file:///…/lib.jar!/pkg/File.kt and plain …/lib.jar!/pkg/File.kt.
 ---@param name string
 ---@return string? jar
 ---@return string? entry
@@ -25,7 +25,7 @@ function M.parse(name)
   return (jar:gsub("^/+", "/")), entry
 end
 
---- Read an entry as text with unzip.
+---Read an entry as text with unzip.
 ---@param jar string
 ---@param entry string
 ---@return string? text
@@ -38,14 +38,16 @@ local function unzip(jar, entry)
   local pattern = entry:gsub("[%[%]*?\\]", "\\%0")
   local result = vim.system({ "unzip", "-p", jar, pattern }, { text = true }):wait()
   -- 1 is a warning, the entry was still extracted
-  if result.code > 1 then
-    return nil, result.stderr
+  if result.code > 1 or result.signal ~= 0 then
+    local message = vim.trim(result.stderr or "")
+    return nil,
+      message ~= "" and message or ("unzip failed with exit code %d, signal %d"):format(result.code, result.signal)
   end
   return result.stdout
 end
 
---- Decompile a .class with the `decompile` command of a running language
---- server (kotlin-lsp). Its definition ranges refer to this text.
+---Decompile a .class with the `decompile` command of a running language
+---server (kotlin-lsp). Its definition ranges refer to this text.
 ---@param uri string
 ---@return string? text
 ---@return string? err
@@ -67,7 +69,7 @@ local function decompile(uri)
   return nil, err
 end
 
---- Fill a buffer with the jar entry its name points to.
+---Fill a buffer with the jar entry its name points to.
 ---@param buf integer
 ---@param name string
 function M.read(buf, name)
@@ -85,7 +87,7 @@ function M.read(buf, name)
     text, err = unzip(jar, entry)
   end
   if not text then
-    vim.notify(("jar-uri: could not read %s from %s: %s"):format(entry, jar, err), vim.log.levels.ERROR)
+    vim.notify(("Could not read %s from %s: %s"):format(entry, jar, err), vim.log.levels.ERROR, { title = "jar-uri" })
     return
   end
 

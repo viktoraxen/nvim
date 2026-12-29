@@ -17,8 +17,8 @@ function M.info(msg)
   vim.notify(msg, vim.log.levels.INFO, { title = TITLE })
 end
 
---- Run an async function in a task of its own. An error ends it and is shown
---- to the user, so async functions raise their failures with `error(msg, 0)`.
+---Run an async function in a task of its own. An error ends it and is shown
+---to the user, so async functions raise their failures with `error(msg, 0)`.
 ---@param fn async fun(...)
 ---@param ... any arguments for `fn`
 function M.run(fn, ...)
@@ -30,7 +30,7 @@ function M.run(fn, ...)
   end))
 end
 
---- Call an async function, putting `msg` before the error it raises.
+---Call an async function, putting `msg` before the error it raises.
 ---@async
 ---@generic T
 ---@param msg string
@@ -45,7 +45,7 @@ function M.wrap_error(msg, fn, ...)
   return res
 end
 
---- Run a command and return its stdout, on the main loop. Raises its stderr when it fails.
+---Run a command and return its stdout, on the main loop. Raises an error when it fails.
 ---@async
 ---@param cmd string[]
 ---@param opts? vim.SystemOpts
@@ -54,13 +54,17 @@ function M.system(cmd, opts)
   opts = vim.tbl_extend("force", { text = true }, opts or {})
   local res = vim.async.await(3, vim.system, cmd, opts)
   vim.async.await(vim.schedule)
-  if res.code ~= 0 then
-    error(vim.trim(res.stderr or ""), 0)
+  -- The exit code is 0 if a signal killed the command
+  if res.signal ~= 0 then
+    error(("%s was killed by signal %d"):format(cmd[1], res.signal), 0)
+  elseif res.code ~= 0 then
+    local msg = vim.trim(res.stderr or "")
+    error(msg ~= "" and msg or ("%s failed with exit code %d"):format(cmd[1], res.code), 0)
   end
   return res.stdout or ""
 end
 
---- Run git and return its trimmed stdout.
+---Run git and return its trimmed stdout.
 ---@async
 ---@param args string[]
 ---@param cwd string

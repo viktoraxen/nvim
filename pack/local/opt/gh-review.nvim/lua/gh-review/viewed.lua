@@ -49,7 +49,7 @@ local function key(ref)
   return ("%s#%d"):format(ref.repo, ref.number)
 end
 
---- Redraw the explorer of every tab reviewing `ref`.
+---Redraw the explorer of every tab reviewing `ref`.
 ---@param ref gh_review.Ref
 local function redraw(ref)
   for _, tab in ipairs(vim.api.nvim_list_tabpages()) do
@@ -59,7 +59,7 @@ local function redraw(ref)
   end
 end
 
---- (Re)load which files of a PR are viewed.
+---(Re)load which files of a PR are viewed.
 ---@async
 ---@param ref gh_review.Ref
 function M.load(ref)
@@ -88,7 +88,7 @@ function M.load(ref)
   redraw(ref)
 end
 
---- Viewed state of a file, including a mark still being sent.
+---Viewed state of a file, including a mark still being sent.
 ---@param ref gh_review.Ref
 ---@param path string
 ---@return gh_review.ViewedState? nil when unknown, or not a file of the PR
@@ -103,8 +103,8 @@ function M.get(ref, path)
   return st.files[path]
 end
 
---- Send the wanted mark of `path`, one request at a time so that quick toggles
---- cannot reach GitHub out of order.
+---Send the wanted mark of `path`, one request at a time so that quick toggles
+---cannot reach GitHub out of order.
 ---@async
 ---@param ref gh_review.Ref
 ---@param st gh_review.ViewedFiles
@@ -143,8 +143,8 @@ local function toggle(ref, path)
   end
 end
 
---- Mark a file as viewed on GitHub, or unmark it: the file under the cursor in
---- the explorer, else the file shown in the diff.
+---Mark a file as viewed on GitHub, or unmark it: the file under the cursor in
+---the explorer, else the file shown in the diff.
 function M.toggle()
   local view = codediff.view()
   if not view then

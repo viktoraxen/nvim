@@ -3,12 +3,18 @@ local worktrees = require("worktrees")
 
 local M = {}
 
+---@param level? integer info by default
+local function notify(message, level)
+  vim.notify(message, level or vim.log.levels.INFO, { title = "Worktrees" })
+end
+
 local function notify_error(message)
-  Snacks.notify.error(message, { title = "Worktrees" })
+  notify(message, vim.log.levels.ERROR)
 end
 
 ---The worktrees of the current repo as picker items, which know what worktree to apply changes to.
-local function find_items()
+---@async
+local function load_items()
   local items, err = worktrees.list(vim.fn.getcwd())
   if not items then
     notify_error(err)
@@ -27,6 +33,27 @@ end
 
 -- The functions below use parts of Snacks that aren't documented, so look here first if the picker
 -- breaks after an update.
+
+---Lists the worktrees in a task, while the picker's own coroutine is suspended.
+local function find_items(_, ctx)
+  return function(add)
+    local items = {}
+    local task = vim.async.run(function()
+      vim.async.await(vim.schedule) -- Snacks calls this in a fast event
+      items = load_items()
+    end)
+    task:raise_on_error()
+    task:on_complete(function()
+      ctx.async:resume()
+    end)
+    while not task:completed() do
+      ctx.async:suspend()
+    end
+    for _, item in ipairs(items) do
+      add(item)
+    end
+  end
+end
 
 local function redraw(picker)
   picker.list:update({ force = true })
@@ -72,31 +99,34 @@ local function disarm(picker)
   return item ~= nil
 end
 
+---@async
 local function remove_worktree(picker, item, risks)
   item.armed = false
   item.removing = true
   redraw(picker)
 
-  worktrees.remove(item, risks, function(err)
-    item.removing = false
-    if err then
-      notify_error(err)
-    else
-      Snacks.notify("Removed worktree `" .. item.name .. "`", { title = "Worktrees" })
-    end
-    if not picker.closed then
-      picker:refresh()
-    end
-  end)
+  local ok, err = pcall(worktrees.remove, item, risks)
+  item.removing = false
+  if not ok then
+    notify_error(err)
+  else
+    notify("Removed worktree `" .. item.name .. "`")
+  end
+  if not picker.closed then
+    picker:refresh()
+  end
 end
 
 ---The first press arms the removal and shows what would be lost, the second one removes.
+---@async
 local function arm_or_remove(picker, item)
-  if not item or item.removing then
-    return
-  end
-
+  local armed = item.armed
+  item.checking = true
   local risks, err = worktrees.check(item)
+  item.checking = false
+  if picker.closed or picker:current() ~= item or item.armed ~= armed then
+    return -- Closed, moved or cancelled in the meantime
+  end
   if not risks then
     disarm(picker)
     notify_error(err)
@@ -108,13 +138,19 @@ local function arm_or_remove(picker, item)
     return
   end
   if item.armed then
-    Snacks.notify.warn("`" .. item.name .. "` just changed, <c-x> again to remove", { title = "Worktrees" })
+    notify("`" .. item.name .. "` just changed, <c-x> again to remove", vim.log.levels.WARN)
   end
 
   disarm(picker)
   item.armed = true
   item.risks = risks
   redraw(picker)
+end
+
+local function start_arm_or_remove(picker, item)
+  if item and not item.checking and not item.removing then
+    vim.async.run(arm_or_remove, picker, item):raise_on_error()
+  end
 end
 
 ---Cancels an armed removal, otherwise does what <Esc> normally does in the picker.
@@ -135,10 +171,6 @@ local function switch_to_worktree(picker, item)
   if not item or item.current then
     return
   end
-  if vim.fn.isdirectory(item.path) == 0 then
-    notify_error("The directory is gone: " .. item.path)
-    return
-  end
   require("projects").open(item.path)
 end
 
@@ -149,14 +181,17 @@ local function diff_worktree(picker, item)
   end
 end
 
+---@async
 local function load_changes(picker, item)
   item.loading = true
-  worktree_changes.load(item, item.target, function(changes, err)
-    item.loading = false
-    item.changes = changes
-    item.changes_error = err
-    redraw_preview(picker, item)
-  end)
+  local ok, result = pcall(worktree_changes.load, item, item.target)
+  item.loading = false
+  if ok then
+    item.changes = result
+  else
+    item.changes_error = result
+  end
+  redraw_preview(picker, item)
 end
 
 ---Shows the diff that <a-a> applies to the current worktree.
@@ -174,7 +209,7 @@ local function preview_changes(ctx)
   elseif not changes then
     show_message(ctx.preview, "Loading changes...", "Comment")
     if not item.loading then
-      load_changes(ctx.picker, item)
+      vim.async.run(load_changes, ctx.picker, item):raise_on_error()
     end
   elseif #changes.conflicts > 0 then
     show_message(
@@ -215,7 +250,7 @@ local function apply_changes(picker, item)
       and "\nSubmodules can't be applied: " .. table.concat(changes.submodules, ", ")
     or ""
   if changes.patch == "" then
-    Snacks.notify("No changes to apply" .. skipped, { title = "Worktrees" })
+    notify("No changes to apply" .. skipped)
     return
   end
   for _, worktree in ipairs({ item, target }) do
@@ -227,20 +262,23 @@ local function apply_changes(picker, item)
   end
 
   item.applying = true
-  worktree_changes.apply(changes.patch, target, function(err)
-    item.applying = false
-    if err then
-      notify_error(err)
-    else
-      local message = ("Applied `%s` to `%s`"):format(item.name, target.branch or target.name)
-      Snacks.notify(message .. skipped, { title = "Worktrees" })
-    end
-    -- Also after an error, since some files may have changed
-    vim.cmd.checktime()
-    if not picker.closed then
-      picker:refresh()
-    end
-  end)
+  vim.async
+    .run(function()
+      local ok, err = pcall(worktree_changes.apply, changes.patch, target)
+      item.applying = false
+      if not ok then
+        notify_error(err)
+      else
+        local message = ("Applied `%s` to `%s`"):format(item.name, target.branch or target.name)
+        notify(message .. skipped)
+      end
+      -- Also after an error, since some files may have changed
+      vim.cmd.checktime()
+      if not picker.closed then
+        picker:refresh()
+      end
+    end)
+    :raise_on_error()
 end
 
 local function count(number, noun)
@@ -295,7 +333,7 @@ local mappings = {
   { key = "<CR>", label = "switch", desc = "Switch to worktree", name = "worktree_switch", run = switch_to_worktree },
   { key = "<a-a>", label = "apply", desc = "Apply to current worktree", name = "worktree_apply", run = apply_changes },
   { key = "<a-d>", label = "diff", desc = "Open in CodeDiff", name = "worktree_diff", run = diff_worktree },
-  { key = "<c-x>", label = "remove", desc = "Remove worktree", name = "worktree_remove", run = arm_or_remove },
+  { key = "<c-x>", label = "remove", desc = "Remove worktree", name = "worktree_remove", run = start_arm_or_remove },
   { key = "<Esc>", desc = "Cancel", name = "worktree_escape", run = disarm_or_escape },
 }
 

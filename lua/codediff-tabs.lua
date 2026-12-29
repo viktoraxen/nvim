@@ -8,7 +8,7 @@ local M = {}
 local LOAD_TIMEOUT_MS = 10000
 
 ---What a tab shows, stored in `vim.t.diff_view`. Two equal ones show the same thing.
----@class DiffView
+---@class codediff_tabs.DiffView
 ---@field panel? string "explorer" or "history"
 ---@field conflict? boolean
 ---@field root? string
@@ -24,7 +24,7 @@ local LOAD_TIMEOUT_MS = 10000
 ---@field reverse? boolean
 
 local function warn(message)
-  vim.notify_once("CodeDiff tabs: " .. message, vim.log.levels.WARN)
+  vim.notify_once(message, vim.log.levels.WARN, { title = "CodeDiff tabs" })
 end
 
 local function real_path(path)
@@ -41,7 +41,7 @@ local function get_path(ref)
 end
 
 ---@param config SessionConfig
----@return DiffView
+---@return codediff_tabs.DiffView
 local function describe(config)
   local data = config.panel and config.panel.data or {}
   local source = config.source_revisions or data.source_revisions or {}
@@ -75,7 +75,7 @@ local function join_details(title, details)
   return #details > 0 and title .. ": " .. table.concat(details, ", ") or title
 end
 
----@param diff DiffView
+---@param diff codediff_tabs.DiffView
 local function name_history(diff)
   local details = {}
   if diff.file then
@@ -94,7 +94,7 @@ local function name_history(diff)
   return join_details("History", details)
 end
 
----@param diff DiffView
+---@param diff codediff_tabs.DiffView
 local function name_revisions(diff)
   local original, modified = diff.original, diff.modified
   if not original then
@@ -112,7 +112,7 @@ local function name_revisions(diff)
   return shorten_revision(original) .. ".." .. shorten_revision(modified)
 end
 
----@param diff DiffView
+---@param diff codediff_tabs.DiffView
 local function name_diff(diff)
   local original_name = vim.fs.basename(diff.original_path or "")
   local modified_name = vim.fs.basename(diff.modified_path or "")
@@ -139,7 +139,7 @@ local function name_diff(diff)
 end
 
 ---Diffs of another repo or worktree than the one nvim is in also get its name.
----@param diff DiffView
+---@param diff codediff_tabs.DiffView
 local function get_tab_name(diff)
   local name = name_diff(diff)
   local cwd = vim.fn.getcwd() -- empty if the directory was deleted
@@ -150,7 +150,7 @@ local function get_tab_name(diff)
   return name
 end
 
----@param diff DiffView
+---@param diff codediff_tabs.DiffView
 local function mark_tab(tab, diff)
   vim.t[tab].diff_view = diff
   vim.t[tab].tab_name = get_tab_name(diff)
@@ -170,7 +170,7 @@ local function is_loading(tab)
 end
 
 ---The tab that already shows `diff`, or is loading it.
----@param diff DiffView
+---@param diff codediff_tabs.DiffView
 ---@param config SessionConfig
 local function find_tab(diff, config)
   for _, tab in ipairs(vim.api.nvim_list_tabpages()) do
@@ -259,7 +259,7 @@ local function wrap_create(view)
 end
 
 ---Whether the tab shows what a bare :CodeDiff shows, the current changes of a repo.
----@param diff DiffView
+---@param diff codediff_tabs.DiffView
 local function is_current_changes(diff)
   return diff.panel == "explorer" and diff.root ~= nil and diff.original == nil
 end

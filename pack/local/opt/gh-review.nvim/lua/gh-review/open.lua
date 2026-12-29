@@ -6,7 +6,7 @@ local util = require("gh-review.util")
 
 local M = {}
 
---- Git remote that points at `repo` (owner/name), falling back to origin.
+---Git remote that points at `repo` (owner/name), falling back to origin.
 ---@async
 ---@param root string
 ---@param repo string
@@ -17,7 +17,7 @@ local function find_remote(root, repo)
   for line in out:gmatch("[^\n]+") do
     local name, url = line:match("^(%S+)%s+(%S+)")
     url = url and url:lower():gsub("%.git$", ""):gsub("/$", "")
-    if url and (url:sub(-#repo - 1) == "/" .. repo or url:sub(-#repo - 1) == ":" .. repo) then
+    if url and (vim.endswith(url, "/" .. repo) or vim.endswith(url, ":" .. repo)) then
       return name
     end
   end
@@ -33,8 +33,8 @@ local function git_root()
   return root
 end
 
---- Open the merge-base diff of the checked-out PR against its base branch.
---- The right side is the working tree, so LSP and edits work as usual.
+---Open the merge-base diff of the checked-out PR against its base branch.
+---The right side is the working tree, so LSP and edits work as usual.
 ---@async
 ---@param item snacks.picker.gh.Item
 ---@param root string
@@ -59,7 +59,7 @@ local function open_diff(item, root, remote)
   end
 end
 
---- Fetch the PR and its git remote at the same time, then open the diff.
+---Fetch the PR and its git remote at the same time, then open the diff.
 ---@async
 ---@param ref gh_review.Ref
 ---@param root string
@@ -69,7 +69,7 @@ local function load_and_open(ref, root)
   open_diff(item, root, vim.async.await(remote))
 end
 
---- Check out a PR with `gh pr checkout` and open it in CodeDiff.
+---Check out a PR with `gh pr checkout` and open it in CodeDiff.
 ---@param item snacks.picker.gh.Item|gh_review.Ref
 function M.review(item)
   local root = git_root()
@@ -86,7 +86,7 @@ function M.review(item)
   end)
 end
 
---- Open the PR of the current branch in CodeDiff (no checkout).
+---Open the PR of the current branch in CodeDiff (no checkout).
 function M.review_current()
   local root = git_root()
   if not root then

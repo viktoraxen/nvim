@@ -2,7 +2,7 @@
 ---them, and which of them are side windows or have no winbar.
 local M = {}
 
----@class FiletypeDisplay
+---@class filetype_display.Entry
 ---@field name? string|fun(buf: integer): string what the statusline shows instead of the filetype
 ---@field icon? string defaults to the mini.icons icon of the filetype
 ---@field hl? string highlight group of the icon, defaults to the mini.icons one
@@ -29,7 +29,7 @@ local function quickfix_name()
 end
 
 ---By exact filetype. Fields that are missing here are taken from `M.patterns`.
----@type table<string, FiletypeDisplay>
+---@type table<string, filetype_display.Entry>
 M.filetypes = {
   ["neo-tree"] = { name = "Explorer", side = true },
   ["nvim-pack"] = { name = "Plugins", icon = "󰏖", hl = "MiniIconsAzure", tab = "Plugin updates" },
@@ -55,7 +55,7 @@ M.filetypes = {
 }
 
 ---By Lua pattern, for plugins with many filetypes. For each field, the first match that has it wins.
----@type { [1]: string, [2]: FiletypeDisplay }[]
+---@type { [1]: string, [2]: filetype_display.Entry }[]
 M.patterns = {
   { "^Neogit", { name = "Neogit", winbar = false } },
   { "^codediff%-", { name = "Diff", icon = "󰢪", hl = "MiniIconsOrange" } },
@@ -78,7 +78,7 @@ M.patterns = {
 }
 
 ---By buftype, if the filetype has no match. Covers buffers without a filetype, such as `:terminal`.
----@type table<string, FiletypeDisplay>
+---@type table<string, filetype_display.Entry>
 M.buftypes = {
   terminal = { name = terminal_name, icon = "󰆍", hl = "MiniIconsGreen" },
 }
@@ -86,7 +86,7 @@ M.buftypes = {
 ---The entry of a filetype that sets `field`.
 ---@param filetype string
 ---@param field string
----@return FiletypeDisplay?
+---@return filetype_display.Entry?
 local function find(filetype, field)
   local exact = M.filetypes[filetype]
   if exact and exact[field] ~= nil then
@@ -112,7 +112,7 @@ function M.has_winbar(filetype)
 end
 
 ---@return string? name
----@return integer? rank see FiletypeDisplay.tab_rank
+---@return integer? rank see filetype_display.Entry.tab_rank
 function M.get_tab_name(filetype)
   local entry = find(filetype, "tab")
   if entry then

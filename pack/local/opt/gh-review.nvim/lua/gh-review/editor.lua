@@ -20,8 +20,8 @@ local close_box ---@type fun()? closes the open editor, keeping its draft
 ---@field line integer anchor line in `parent`
 ---@field submit async fun(body: string): boolean post the comment; false or an error when it was not
 
---- Last line of `to_win` drawn at or above screen row `row`: the line in the
---- other diff pane that sits beside `row`.
+---Last line of `to_win` drawn at or above screen row `row`: the line in the
+---other diff pane that sits beside `row`.
 ---@param to_win integer
 ---@param row integer
 local function line_beside(to_win, row)
@@ -37,33 +37,14 @@ local function line_beside(to_win, row)
   return best
 end
 
---- Screen rows taken by the border of a float.
----@param border any
-local function border_rows(border)
-  if border == nil or border == "none" or border == "" then
-    return 0
-  elseif border == "shadow" then
-    return 1
-  elseif type(border) == "table" then
-    -- {top-left, top, top-right, right, bottom-right, bottom, bottom-left, left}, repeated when shorter
-    local function part(i)
-      local p = border[(i - 1) % #border + 1]
-      p = type(p) == "table" and p[1] or p
-      return p ~= nil and p ~= "" and 1 or 0
-    end
-    return #border == 0 and 0 or part(2) + part(6)
-  end
-  return 2
-end
-
---- Close the open editor, if any, keeping its draft.
+---Close the open editor, if any, keeping its draft.
 function M.close()
   if close_box then
     close_box()
   end
 end
 
---- Open the editor below line `opts.line` of the diff pane `parent`.
+---Open the editor below line `opts.line` of the diff pane `parent`.
 ---@param parent integer diff pane window
 ---@param opts gh_review.EditorOpts
 function M.open(parent, opts)
@@ -74,8 +55,7 @@ function M.open(parent, opts)
   local template = opts.template or ""
   local text = drafts[key] or vim.split(template, "\n")
   local anchor = opts.line
-  local border = config.options.editor.border
-  local brows = border_rows(border)
+  local brows = 0 -- screen rows taken by the border
 
   -- screen rows of the anchor line (it may wrap), and the line beside it in the other pane
   local width0 = #(vim.api.nvim_buf_get_lines(buf, anchor - 1, anchor, false)[1] or "")
@@ -88,7 +68,7 @@ function M.open(parent, opts)
     if w and w ~= parent and vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w) ~= buf then
       local other = last > 0 and line_beside(w, last)
       if other then
-        pads[#pads + 1] = { win = w, buf = vim.api.nvim_win_get_buf(w), line = other }
+        table.insert(pads, { win = w, buf = vim.api.nvim_win_get_buf(w), line = other })
       end
     end
   end
@@ -133,7 +113,8 @@ function M.open(parent, opts)
       local body = table.concat(lines, "\n")
       drafts[key] = (body:find("%S") and body ~= template) and lines or nil
     end
-    if vim.api.nvim_win_is_valid(parent) then
+    -- posting takes a while, the focus may be elsewhere by then
+    if vim.api.nvim_get_current_win() == win.win and vim.api.nvim_win_is_valid(parent) then
       vim.api.nvim_set_current_win(parent)
     end
   end
@@ -169,10 +150,8 @@ function M.open(parent, opts)
     end
   end
 
-  pad(height)
-  reveal()
-
   win = Snacks.win({
+    show = false,
     relative = "win",
     win = parent,
     bufpos = { anchor - 1, 0 },
@@ -180,7 +159,7 @@ function M.open(parent, opts)
     col = 0,
     width = math.max(20, info.width - info.textoff - 3),
     height = height,
-    border = border,
+    border = config.options.editor.border,
     title = " " .. opts.title .. " ",
     title_pos = "left",
     footer_keys = { "<c-s>", "q" },
@@ -232,6 +211,14 @@ function M.open(parent, opts)
     },
     on_close = cleanup,
   })
+  local border = win:border_size()
+  brows = border.top + border.bottom
+
+  -- before the editor is shown, since they move the text it is anchored to
+  pad(height)
+  reveal()
+  win:show()
+
   local this_close = function()
     win:close()
   end
@@ -246,12 +233,14 @@ function M.open(parent, opts)
   vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
     group = augroup,
     buf = win.buf,
+    desc = "Fit the comment editor to its content",
     callback = resize,
   })
   -- hide while the anchor line is scrolled out of view. No `pattern`: it only
   -- matches the first window that scrolled, and the diff panes scroll together
   vim.api.nvim_create_autocmd("WinScrolled", {
     group = augroup,
+    desc = "Hide the comment editor while its line is out of view",
     callback = function()
       if not win:valid() or not vim.api.nvim_win_is_valid(parent) then
         return
@@ -267,6 +256,7 @@ function M.open(parent, opts)
   vim.api.nvim_create_autocmd("BufWinLeave", {
     group = augroup,
     buf = buf,
+    desc = "Close the comment editor when the pane shows another file",
     callback = function()
       vim.schedule(close_this)
     end,
@@ -274,6 +264,7 @@ function M.open(parent, opts)
   vim.api.nvim_create_autocmd("WinClosed", {
     group = augroup,
     pattern = tostring(parent),
+    desc = "Close the comment editor with its pane",
     callback = function()
       vim.schedule(close_this)
     end,

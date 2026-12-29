@@ -3,7 +3,7 @@
 local M = {}
 
 ---@class venv.Config
-M.config = {
+local defaults = {
   -- how many directories below the working directory to look for venvs
   max_depth = 5,
   -- directory names that are not searched
@@ -12,9 +12,12 @@ M.config = {
   lsp = { "pyright", "basedpyright" },
 }
 
+---@type venv.Config
+M.config = vim.deepcopy(defaults)
+
 ---@param opts? venv.Config|{}
 function M.setup(opts)
-  M.config = vim.tbl_deep_extend("force", M.config, opts or {})
+  M.config = vim.tbl_deep_extend("force", vim.deepcopy(defaults), opts or {})
 end
 
 ---@return string[]
@@ -24,18 +27,18 @@ local function find_args()
 
   for i, name in ipairs(M.config.exclude) do
     if i > 1 then
-      args[#args + 1] = "-o"
+      table.insert(args, "-o")
     end
     vim.list_extend(args, { "-name", name })
   end
   if #M.config.exclude == 0 then
-    args[#args + 1] = "-false"
+    table.insert(args, "-false")
   end
 
   return vim.list_extend(args, { ")", "-prune", "-o", "-name", "pyvenv.cfg", "-print" })
 end
 
---- Python version according to pyvenv.cfg. The key depends on the tool that created the venv.
+---Python version according to pyvenv.cfg. The key depends on the tool that created the venv.
 ---@param cfg string
 ---@return string?
 local function python_version(cfg)
@@ -54,11 +57,11 @@ end
 -- The venv activated by this plugin
 local activated ---@type string?
 
---- Point a running language server at the activated venv.
+---Point a running language server at the activated venv.
 ---@param client vim.lsp.Client
 function M.update_client(client)
   -- VIRTUAL_ENV differs if something else has activated a venv since
-  if not activated or activated ~= vim.env.VIRTUAL_ENV or not vim.tbl_contains(M.config.lsp, client.name) then
+  if not activated or activated ~= vim.env.VIRTUAL_ENV or not vim.list_contains(M.config.lsp, client.name) then
     return
   end
 
@@ -71,12 +74,29 @@ function M.update_client(client)
   client:notify("workspace/didChangeConfiguration", { settings = client.settings })
 end
 
---- Activate the venv saved in the session that was just loaded, if it belongs to this directory.
-function M.restore()
+---The last activated venv, and the working directory it was activated in.
+---@return { cwd: string, venv: string }?
+local function read_saved()
   local ok, saved = pcall(vim.json.decode, vim.g.VenvSession or "")
+  if ok and type(saved) == "table" and type(saved.cwd) == "string" and type(saved.venv) == "string" then
+    return saved
+  end
+end
+
+---Whether the active venv was picked for the project that the working directory is in.
+---@return boolean
+function M.is_picked()
+  local saved = read_saved()
+  local cwd = vim.fn.getcwd() -- empty if the directory was deleted
+  return saved ~= nil and saved.venv == vim.env.VIRTUAL_ENV and cwd ~= "" and vim.fs.relpath(saved.cwd, cwd) ~= nil
+end
+
+---Activate the venv saved in the session that was just loaded, if it belongs to this directory.
+function M.restore()
+  local saved = read_saved()
 
   -- The global outlives the session it came from, so it can be another project's
-  if not ok or type(saved) ~= "table" or saved.cwd ~= vim.fn.getcwd() or type(saved.venv) ~= "string" then
+  if not saved or saved.cwd ~= vim.fn.getcwd() then
     return
   end
   -- The venv may have been removed since
@@ -85,11 +105,34 @@ function M.restore()
   end
 end
 
---- Activate the venv in `path` for this Neovim and everything started from it.
+---PATH without the directories of the active venv and `bin`.
+---@param bin? string
+---@return string[]
+local function path_without(bin)
+  local old = vim.env.VIRTUAL_ENV
+  return vim.tbl_filter(function(dir)
+    return dir ~= bin and not (old and dir == old .. "/bin")
+  end, vim.split(vim.env.PATH or "", ":", { plain = true }))
+end
+
+---Deactivate the active venv, whatever activated it, and forget the picked one.
+function M.deactivate()
+  if vim.env.VIRTUAL_ENV then
+    vim.env.PATH = table.concat(path_without(), ":")
+    vim.env.VIRTUAL_ENV = nil
+  end
+  activated = nil
+  vim.g.VenvSession = nil
+  vim.cmd.redrawstatus({ bang = true })
+end
+
+---Activate the venv in `path` for this Neovim and everything started from it.
+---With `save = false` it isn't stored in sessions.
 ---@param path string
----@param opts? { silent?: boolean }
+---@param opts? { silent?: boolean, save?: boolean }
 ---@return boolean activated
 function M.activate(path, opts)
+  opts = opts or {}
   path = vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
 
   local bin = path .. "/bin"
@@ -100,10 +143,7 @@ function M.activate(path, opts)
     return false
   end
 
-  local old = vim.env.VIRTUAL_ENV
-  local dirs = vim.tbl_filter(function(dir)
-    return dir ~= bin and not (old and dir == old .. "/bin")
-  end, vim.split(vim.env.PATH or "", ":", { plain = true }))
+  local dirs = path_without(bin)
   table.insert(dirs, 1, bin)
 
   vim.env.PATH = table.concat(dirs, ":")
@@ -112,13 +152,15 @@ function M.activate(path, opts)
   vim.env.PYTHONHOME = nil
 
   activated = path
-  -- Stored by :mksession if 'sessionoptions' contains "globals"
-  vim.g.VenvSession = vim.json.encode({ cwd = vim.fn.getcwd(), venv = path })
+  if opts.save ~= false then
+    -- Stored by :mksession if 'sessionoptions' contains "globals"
+    vim.g.VenvSession = vim.json.encode({ cwd = vim.fn.getcwd(), venv = path })
+  end
 
   vim.iter(vim.lsp.get_clients()):each(M.update_client)
   vim.cmd.redrawstatus({ bang = true })
 
-  if not (opts and opts.silent) then
+  if not opts.silent then
     vim.notify("Activated " .. vim.fn.fnamemodify(path, ":~:."), vim.log.levels.INFO, { title = "venv" })
   end
 
@@ -130,11 +172,12 @@ end
 ---@field version? string
 ---@field active boolean
 
---- The venvs below `cwd`.
+---The venvs below `cwd`.
 ---@async
 ---@param cwd string
 ---@return venv.Item[]
 local function find(cwd)
+  -- Not vim.fs.dir, which would block while it searches
   local cmd = vim.list_extend({ "find" }, find_args())
   -- The exit code is ignored: find fails if any directory is unreadable, the results are still good
   local result = vim.async.await(3, vim.system, cmd, { cwd = cwd, text = true })
@@ -182,7 +225,7 @@ end
 
 local search ---@type vim.async.Task? the running search
 
---- Pick a venv below the working directory and activate it.
+---Pick a venv below the working directory and activate it.
 function M.pick()
   -- A second press while find is still running must not open two pickers
   if search and not search:completed() then
