@@ -20,6 +20,8 @@ vim.diagnostic.handlers.signs = {
   hide = function() end,
 }
 
+vim.keymap.set("n", "gd", vim.diagnostic.open_float, { desc = "Line diagnostics" })
+
 local hl = require("highlight-utils")
 
 hl.set({
