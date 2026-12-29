@@ -42,7 +42,7 @@ which_key.add({
   {
     mode = { "t" },
 
-    { "<C-x>", "<C-\\><C-n>", desc = "Exit terminal mode" },
+    { "<C-q>", "<C-\\><C-n>", desc = "Exit terminal mode" },
   },
   {
     mode = { "v" },

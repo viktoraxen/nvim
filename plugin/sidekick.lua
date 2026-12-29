@@ -12,10 +12,6 @@ vim.schedule(function()
         layout = "left",
         float = { width = 0.85, height = 0.85 },
         split = { width = 0.4 },
-        keys = {
-          -- <c-x> exits terminal mode, so it never reaches Claude's agent view
-          send_ctrl_x = { "<m-x>", "<c-x>", mode = "t", desc = "Send <c-x> (stop/delete agent)" },
-        },
       },
     },
     nes = { enabled = false },
