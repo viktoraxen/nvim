@@ -53,4 +53,5 @@ vim.schedule(function()
   })
 
   require("neogit-floats").setup()
+  require("neogit-keys").setup()
 end)

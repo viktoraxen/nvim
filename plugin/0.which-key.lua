@@ -6,6 +6,9 @@ which_key.setup({
   delay = 1000,
   preset = "helix",
   sort = { "local", "order", "alphanum" },
+  filter = function(mapping)
+    return require("neogit-keys").filter(mapping)
+  end,
   win = {
     no_overlap = false,
     border = "solid",
