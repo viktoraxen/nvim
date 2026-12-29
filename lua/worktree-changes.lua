@@ -11,6 +11,28 @@ local function split_nul(output)
   return vim.split(output, "\0", { trimempty = true })
 end
 
+---The worktrees inside this one that git would add as submodules. It skips ignored ones by itself,
+---and `git add` fails if they are excluded by name.
+---@async
+---@param worktree worktrees.Worktree
+---@return string[]
+local function find_addable_nested(worktree)
+  if #worktree.nested == 0 then
+    return {}
+  end
+  local output = git.run(worktree.path, { "check-ignore", "-z", "--stdin" }, {
+    stdin = table.concat(worktree.nested, "\0") .. "\0",
+    ok_codes = { 0, 1 }, -- 1 if none are ignored
+  })
+  local ignored = split_nul(output)
+  return vim
+    .iter(worktree.nested)
+    :filter(function(nested)
+      return not vim.list_contains(ignored, nested)
+    end)
+    :totable()
+end
+
 ---Commits everything in the checkout, uncommitted and untracked files included, without touching
 ---its index, files or branch. The commit isn't referenced by anything, so git cleans it up later.
 ---@async
@@ -36,8 +58,7 @@ local function snapshot(worktree)
     GIT_COMMITTER_EMAIL = "nvim@localhost",
   }
   local add = { "add", "--all", "--", "." }
-  for _, nested in ipairs(worktree.nested) do
-    -- Git would add other worktrees as submodules
+  for _, nested in ipairs(find_addable_nested(worktree)) do
     table.insert(add, ":(exclude,literal)" .. nested)
   end
   local ok, result = pcall(function()
