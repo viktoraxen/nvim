@@ -15,7 +15,7 @@ function M.parse(name)
   local uri = name:match("jar:(.*)$")
   if uri then
     -- Only URIs are percent-encoded, in a plain path % is literal
-    name = vim.uri_decode(uri:match("^file:(.*)$") or uri)
+    name = vim.uri.decode(uri:match("^file:(.*)$") or uri)
   end
   local jar, entry = name:match("^(.-%.jar)!/?(.+)$")
   if not jar then
@@ -39,6 +39,8 @@ function M.read(buf, name)
 
   -- unzip matches entry names as globs
   local pattern = entry:gsub("[%[%]*?\\]", "\\%0")
+  -- Blocks on purpose: go-to-definition moves the cursor to its target as soon as
+  -- BufReadCmd returns, so the lines must be in the buffer by then
   local result = vim.system({ "unzip", "-p", jar, pattern }, { text = true }):wait()
   -- 1 is a warning, the entry was still extracted
   if result.code > 1 then

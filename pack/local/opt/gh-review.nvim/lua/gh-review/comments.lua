@@ -240,16 +240,14 @@ local function show_item(tab, item)
 end
 
 --- (Re)load the PR's review comments for a CodeDiff tab.
+---@async
 ---@param tab integer
 ---@param force? boolean refetch every field from GitHub
 function M.load(tab, force)
   local ref = pr.ref(tab)
-  if not ref then
-    return
+  if ref then
+    show_item(tab, pr.get(ref, force))
   end
-  pr.get(ref, function(item)
-    show_item(tab, item)
-  end, force)
 end
 
 --- snacks.gh refreshed `item` (after one of its actions, or a comment posted
@@ -267,7 +265,8 @@ function M.on_refresh(item)
     return
   end
   -- refresh() marked the item dirty, so this refetches it
-  pr.get({ repo = item.repo, number = item.number }, function(fresh)
+  util.run(function()
+    local fresh = pr.get({ repo = item.repo, number = item.number })
     for _, tab in ipairs(tabs) do
       show_item(tab, fresh)
     end
@@ -281,8 +280,8 @@ function M.reload()
   if not ref then
     return util.error("This CodeDiff tab is not reviewing a PR")
   end
-  M.load(tab, true)
-  viewed.load(ref)
+  util.run(M.load, tab, true)
+  util.run(viewed.load, ref)
 end
 
 --- Show the full comment thread(s) on the cursor line.

@@ -41,6 +41,7 @@ function M.setup(opts)
   local comments = require("gh-review.comments")
   local pr = require("gh-review.pr")
   local snacks = require("gh-review.snacks")
+  local util = require("gh-review.util")
   local viewed = require("gh-review.viewed")
 
   local group = vim.api.nvim_create_augroup("gh_review", { clear = true })
@@ -58,8 +59,8 @@ function M.setup(opts)
       local ref = tab and pr.take_expected(tab, data.mode)
       if ref then
         pr.set_ref(tab, ref)
-        comments.load(tab)
-        viewed.load(ref)
+        util.run(comments.load, tab)
+        util.run(viewed.load, ref)
       end
     end,
   })

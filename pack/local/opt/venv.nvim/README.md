@@ -14,7 +14,7 @@ Terminals that are already open keep their environment.
 
 ## Requirements
 
-- Neovim 0.11+ on Linux or macOS
+- Neovim 0.13+ on Linux or macOS
 - [snacks.nvim](https://github.com/folke/snacks.nvim)
 - `find`
 

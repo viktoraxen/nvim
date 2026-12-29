@@ -18,7 +18,7 @@ local close_box ---@type fun()? closes the open editor, keeping its draft
 ---@field title string
 ---@field template? string initial text
 ---@field line integer anchor line in `parent`
----@field submit fun(body: string, done: fun(ok: boolean)) post the comment; call `done` when finished
+---@field submit async fun(body: string): boolean post the comment; false or an error when it was not
 
 --- Last line of `to_win` drawn at or above screen row `row`: the line in the
 --- other diff pane that sits beside `row`.
@@ -210,10 +210,14 @@ function M.open(parent, opts)
           busy = true
           -- else closing the editor leaves the diff pane in insert mode
           vim.cmd.stopinsert()
-          opts.submit(body, function(ok)
+          util.run(function()
+            local ok, posted = pcall(opts.submit, body)
             busy = false
+            -- the editor stays open (or the draft kept) to retry
             if not ok then
-              return -- the editor stays open (or the draft kept) to retry
+              error(posted, 0)
+            elseif not posted then
+              return
             end
             submitted = true
             drafts[key] = nil
@@ -241,7 +245,7 @@ function M.open(parent, opts)
 
   vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
     group = augroup,
-    buffer = win.buf,
+    buf = win.buf,
     callback = resize,
   })
   -- hide while the anchor line is scrolled out of view. No `pattern`: it only
@@ -262,7 +266,7 @@ function M.open(parent, opts)
   -- CodeDiff switched file in the pane, or the pane went away
   vim.api.nvim_create_autocmd("BufWinLeave", {
     group = augroup,
-    buffer = buf,
+    buf = buf,
     callback = function()
       vim.schedule(close_this)
     end,

@@ -20,7 +20,7 @@ running review actions.
 
 ## Requirements
 
-- Neovim 0.10+
+- Neovim 0.13+
 - [snacks.nvim](https://github.com/folke/snacks.nvim) with `gh` enabled
 - [codediff.nvim](https://github.com/esmuellert/codediff.nvim) 4.2.0+ (for its public Lua API)
 - `gh` (logged in) and `git`

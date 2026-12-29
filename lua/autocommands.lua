@@ -65,7 +65,6 @@ vim.api.nvim_create_autocmd({ "FileType", "BufWinEnter" }, {
     end
 
     for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
-      -- Wrapped lines would misalign the two sides of a diff
       if not vim.wo[win].diff then
         vim.wo[win][0].wrap = true
         vim.wo[win][0].linebreak = true

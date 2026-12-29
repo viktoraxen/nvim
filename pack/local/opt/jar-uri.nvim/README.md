@@ -11,7 +11,7 @@ Both forms are handled:
 
 ## Requirements
 
-- Neovim 0.10+
+- Neovim 0.13+
 - `unzip`
 
 Run `:checkhealth jar-uri` to verify.

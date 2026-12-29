@@ -11,7 +11,8 @@ local M = {}
 --- Start a pending review: comments then collect into it until submitted.
 function M.start()
   local win = vim.api.nvim_get_current_win()
-  pr.with_item(function(item)
+  util.run(function()
+    local item = pr.current_item()
     if item.pendingReview then
       return util.info(("You already have a pending review on PR #%d"):format(item.number))
     end
@@ -22,32 +23,36 @@ end
 --- Submit the pending review, or review directly when there is none.
 function M.submit()
   local win = vim.api.nvim_get_current_win()
-  pr.with_item(function(item)
+  util.run(function()
+    local item = pr.current_item()
     if item.pendingReview then
       return snacks.run_action("gh_submit_review", item, win)
     end
     local choices = { "gh_approve", "gh_request_changes", "gh_review" }
-    Snacks.picker.select({ "Approve", "Request Changes", "Comment" }, {
-      prompt = ("Review PR #%d"):format(item.number),
-    }, function(choice, idx)
-      if choice then
-        snacks.run_action(choices[idx], item, win)
-      end
+    -- wrapped, since a picker returned by `vim.ui.select` would be closed again by `await`
+    local _, idx = vim.async.await(function(done)
+      vim.ui.select({ "Approve", "Request Changes", "Comment" }, {
+        prompt = ("Review PR #%d"):format(item.number),
+      }, done)
     end)
+    if idx then
+      snacks.run_action(choices[idx], item, win)
+    end
   end)
 end
 
 --- All snacks.gh actions for the PR (merge, labels, reactions, …).
 function M.actions()
   local win = vim.api.nvim_get_current_win()
-  pr.with_item(function(item)
-    snacks.run_action("gh_actions", item, win)
+  util.run(function()
+    snacks.run_action("gh_actions", pr.current_item(), win)
   end)
 end
 
 --- Open the PR conversation (description, comments, reviews) in a new tab.
 function M.open()
-  pr.current(function(ref)
+  util.run(function()
+    local ref = pr.current()
     vim.cmd.tabedit(("gh://%s/pr/%d"):format(ref.repo, ref.number))
   end)
 end

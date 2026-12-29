@@ -18,7 +18,9 @@ end
 
 ---@return table?
 local function api()
-  local ok, Api = pcall(require, "snacks.gh.api")
+  local ok, Api = pcall(function()
+    return Snacks.gh.api
+  end)
   return ok and type(Api) == "table" and Api or nil
 end
 
@@ -35,101 +37,98 @@ function M.repo_of(url)
   return url:match("^https?://[^/]+/([^/]+/[^/]+)")
 end
 
---- Run gh, with `cb(stdout)` on success on the main loop; errors are reported.
+--- Run gh and return its stdout.
+---@async
 ---@param args string[]
----@param opts {cwd?: string, stdin?: string, on_error?: fun(err: string)}
----@param cb fun(out: string)
-function M.gh(args, opts, cb)
-  vim.system(vim.list_extend({ "gh" }, args), { cwd = opts.cwd, stdin = opts.stdin, text = true }, function(res)
-    vim.schedule(function()
-      if res.code == 0 then
-        return cb(res.stdout or "")
-      end
-      local err = vim.trim(res.stderr or "")
-      if opts.on_error then
-        return opts.on_error(err)
-      end
-      util.error(("`gh %s` failed:\n%s"):format(table.concat(args, " "), err))
-    end)
-  end)
+---@param opts? {cwd?: string, stdin?: string}
+---@return string
+function M.gh(args, opts)
+  return util.system(vim.list_extend({ "gh" }, args), opts)
 end
 
---- Run a GitHub GraphQL query; `cb(data)` on success, `on_error(msg)` on failure.
+--- Run a GitHub GraphQL query and return its data.
+---@async
 ---@param query string
 ---@param variables table
----@param cb fun(data: table)
----@param on_error fun(msg: string)
-function M.graphql(query, variables, cb, on_error)
+---@return table
+function M.graphql(query, variables)
   local input = vim.json.encode({ query = query, variables = variables })
-  M.gh({ "api", "graphql", "--input", "-" }, { stdin = input, on_error = on_error }, function(out)
-    local ok, res = pcall(vim.json.decode, out)
-    if not ok or type(res) ~= "table" then
-      return on_error("Unexpected response from GitHub")
-    end
-    if res.errors and #res.errors > 0 then
-      return on_error(res.errors[1].message or vim.inspect(res.errors))
-    end
-    cb(res.data or {})
-  end)
+  local out = M.gh({ "api", "graphql", "--input", "-" }, { stdin = input })
+  local ok, res = pcall(vim.json.decode, out)
+  if not ok or type(res) ~= "table" then
+    error("Unexpected response from GitHub", 0)
+  end
+  if res.errors and #res.errors > 0 then
+    error(res.errors[1].message or vim.inspect(res.errors), 0)
+  end
+  return res.data or {}
 end
 
----@type table<string, {time: integer, cbs: fun(item: snacks.picker.gh.Item)[]}>
+-- snacks.gh never calls back when a fetch fails, so give up after this long
+local FETCH_TIMEOUT = 30 * 1000
+
+---@type table<string, vim.async.Task<snacks.picker.gh.Item>>
 local inflight = {}
--- snacks.gh never calls back when a fetch fails, so a fetch older than this
--- is presumed failed and a new one is started
-local INFLIGHT_TIMEOUT = 20
+
+---@async
+---@param ref gh_review.Ref
+---@param force? boolean
+---@return snacks.picker.gh.Item?
+local function view(ref, force)
+  local Api = api()
+  if not Api or type(Api.view) ~= "function" then
+    error("snacks.gh: `api.view` not found" .. HEALTH, 0)
+  end
+  return vim.async.await(function(done)
+    Api.view(done, { type = "pr", repo = ref.repo, number = ref.number }, { force = force })
+  end)
+end
 
 --- Fetch a PR item (incl. headRefOid, baseRefName, reviews and pendingReview)
 --- through snacks.gh, so it shares snacks' cache and refresh. Callers asking
 --- while a fetch of the same PR is running share it.
+---@async
 ---@param ref gh_review.Ref
----@param cb fun(item: snacks.picker.gh.Item)
 ---@param force? boolean bypass the snacks.gh cache
-function M.get_pr(ref, cb, force)
-  local Api = api()
-  if not Api or type(Api.view) ~= "function" then
-    return missing("api.view")
-  end
+---@return snacks.picker.gh.Item
+function M.get_pr(ref, force)
   local key = ("%s#%d"):format(ref.repo, ref.number)
-  local running = inflight[key]
-  if running and os.time() - running.time < INFLIGHT_TIMEOUT then
-    table.insert(running.cbs, cb)
-    return
-  end
-  running = { time = os.time(), cbs = { cb } }
-  inflight[key] = running
-  Api.view(function(item)
-    vim.schedule(function()
-      if inflight[key] == running then
-        inflight[key] = nil
-      end
-      if not item then
-        return util.error(("Could not load PR #%d"):format(ref.number))
-      end
-      for _, fn in ipairs(running.cbs) do
-        fn(item)
-      end
+  local task = inflight[key]
+  if not task then
+    -- detached: it belongs to every caller waiting for it, not just the first
+    task = vim.async
+      .run(function()
+        return vim.async.timeout(FETCH_TIMEOUT, vim.async.run(view, ref, force))
+      end)
+      :detach()
+    inflight[key] = task
+    task:on_complete(function()
+      inflight[key] = nil
     end)
-  end, { type = "pr", repo = ref.repo, number = ref.number }, { force = force })
+  end
+  local item = util.wrap_error(("Could not load PR #%d:"):format(ref.number), vim.async.await, task)
+  vim.async.await(vim.schedule)
+  if not item then
+    error(("Could not load PR #%d"):format(ref.number), 0)
+  end
+  return item
 end
 
 --- The PR of the checked-out branch.
+---@async
 ---@param cwd string
----@param cb fun(ref: gh_review.Ref)
-function M.current_pr(cwd, cb)
-  M.gh({ "pr", "view", "--json", "number,url" }, {
-    cwd = cwd,
-    on_error = function()
-      util.error("No pull request found for the current branch")
-    end,
-  }, function(out)
-    local ok, data = pcall(vim.json.decode, out)
-    local repo = ok and type(data) == "table" and data.url and M.repo_of(data.url)
-    if not repo then
-      return util.error("Could not read the pull request of the current branch")
-    end
-    cb({ repo = repo, number = data.number })
-  end)
+---@return gh_review.Ref
+function M.current_pr(cwd)
+  local found, out = pcall(M.gh, { "pr", "view", "--json", "number,url" }, { cwd = cwd })
+  if not found then
+    error("No pull request found for the current branch", 0)
+  end
+  local ok, data = pcall(vim.json.decode, out)
+  local repo = ok and type(data) == "table" and data.url and M.repo_of(data.url)
+  if not repo then
+    error("Could not read the pull request of the current branch", 0)
+  end
+  return { repo = repo, number = data.number }
 end
 
 --- Tell snacks.gh a PR changed, so its cache and gh:// buffers update.
@@ -196,9 +195,9 @@ function M.check()
     res[#res + 1] = { ok = ok and true or false, msg = msg }
   end
   local Api = api()
-  check(Api, "require('snacks.gh.api')")
+  check(Api, "Snacks.gh.api")
   for _, fn in ipairs({ "view", "refresh" }) do
-    check(Api and type(Api[fn]) == "function", "snacks.gh.api." .. fn)
+    check(Api and type(Api[fn]) == "function", "Snacks.gh.api." .. fn)
   end
   local Actions = actions()
   check(Actions, "require('snacks.gh.actions').actions")

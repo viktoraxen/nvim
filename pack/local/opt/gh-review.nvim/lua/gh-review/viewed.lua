@@ -60,39 +60,32 @@ local function redraw(ref)
 end
 
 --- (Re)load which files of a PR are viewed.
+---@async
 ---@param ref gh_review.Ref
----@param cb? fun() called once loaded
-function M.load(ref, cb)
+function M.load(ref)
   local owner, name = ref.repo:match("^([^/]+)/(.+)$")
+  local variables = { owner = owner, name = name, number = ref.number }
   local files = {} ---@type table<string, gh_review.ViewedState>
   if state[key(ref)] then
     state[key(ref)].sent = {}
   end
 
-  local function page(after)
-    local variables = { owner = owner, name = name, number = ref.number, after = after }
-    snacks.graphql(FILES, variables, function(data)
-      local pull = data.repository.pullRequest
-      for _, file in ipairs(pull.files.nodes) do
-        files[file.path] = file.viewerViewedState
-      end
-      if pull.files.pageInfo.hasNextPage then
-        return page(pull.files.pageInfo.endCursor)
-      end
-      local st = state[key(ref)] or { want = {}, sent = {} }
-      st.id = pull.id
-      -- a mark saved while loading is newer than what was loaded
-      st.files = vim.tbl_extend("force", files, st.sent)
-      state[key(ref)] = st
-      redraw(ref)
-      if cb then
-        cb()
-      end
-    end, function(err)
-      util.error("Could not load the viewed files:\n" .. err)
-    end)
-  end
-  page()
+  local pull
+  repeat
+    local data = util.wrap_error("Could not load the viewed files:", snacks.graphql, FILES, variables)
+    pull = data.repository.pullRequest
+    for _, file in ipairs(pull.files.nodes) do
+      files[file.path] = file.viewerViewedState
+    end
+    variables.after = pull.files.pageInfo.endCursor
+  until not pull.files.pageInfo.hasNextPage
+
+  local st = state[key(ref)] or { want = {}, sent = {} }
+  st.id = pull.id
+  -- a mark saved while loading is newer than what was loaded
+  st.files = vim.tbl_extend("force", files, st.sent)
+  state[key(ref)] = st
+  redraw(ref)
 end
 
 --- Viewed state of a file, including a mark still being sent.
@@ -112,26 +105,28 @@ end
 
 --- Send the wanted mark of `path`, one request at a time so that quick toggles
 --- cannot reach GitHub out of order.
+---@async
 ---@param ref gh_review.Ref
 ---@param st gh_review.ViewedFiles
 ---@param path string
 local function send(ref, st, path)
-  local want = st.want[path]
-  snacks.graphql(want and MARK or UNMARK, { id = st.id, path = path }, function()
+  local want ---@type boolean
+  repeat -- again if it was toggled meanwhile
+    want = st.want[path]
+    local ok, err = pcall(snacks.graphql, want and MARK or UNMARK, { id = st.id, path = path })
+    if not ok then
+      st.want[path] = nil
+      redraw(ref)
+      error(("Could not update the viewed state of %s:\n%s"):format(path, err), 0)
+    end
     st.files[path] = want and "VIEWED" or "UNVIEWED"
     st.sent[path] = st.files[path]
-    if st.want[path] ~= want then
-      return send(ref, st, path) -- toggled again meanwhile
-    end
-    st.want[path] = nil
-    redraw(ref)
-  end, function(err)
-    st.want[path] = nil
-    redraw(ref)
-    util.error(("Could not update the viewed state of %s:\n%s"):format(path, err))
-  end)
+  until st.want[path] == want
+  st.want[path] = nil
+  redraw(ref)
 end
 
+---@async
 ---@param ref gh_review.Ref
 ---@param path string
 local function toggle(ref, path)
@@ -162,13 +157,12 @@ function M.toggle()
   if path == "" then
     return util.error("No file selected in CodeDiff")
   end
-  pr.current(function(ref)
-    if state[key(ref)] then
-      return toggle(ref, path)
+  util.run(function()
+    local ref = pr.current()
+    if not state[key(ref)] then
+      M.load(ref)
     end
-    M.load(ref, function()
-      toggle(ref, path)
-    end)
+    toggle(ref, path)
   end)
 end
 

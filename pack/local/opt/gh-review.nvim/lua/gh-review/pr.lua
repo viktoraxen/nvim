@@ -19,11 +19,12 @@ local expected -- PR whose CodeDiff view is being opened
 
 --- Fetch the full PR item. snacks.gh refetches its reviews every time, so
 --- `pendingReview` is current; other fields may come from its cache.
+---@async
 ---@param ref gh_review.Ref
----@param cb fun(item: snacks.picker.gh.Item)
 ---@param force? boolean refetch every field
-function M.get(ref, cb, force)
-  snacks.get_pr(ref, cb, force)
+---@return snacks.picker.gh.Item
+function M.get(ref, force)
+  return snacks.get_pr(ref, force)
 end
 
 ---@param a gh_review.Ref?
@@ -55,19 +56,19 @@ end
 --- The PR being reviewed in the current tab: the one opened with `review()`,
 --- else the PR of the checked-out branch. Only CodeDiff tabs remember their
 --- PR: elsewhere the branch may change, so it is looked up every time.
----@param cb fun(ref: gh_review.Ref)
-function M.current(cb)
+---@async
+---@return gh_review.Ref
+function M.current()
   local tab = vim.api.nvim_get_current_tabpage()
   local ref = M.ref(tab)
   if ref then
-    return cb(ref)
+    return ref
   end
-  snacks.current_pr(vim.uv.cwd() or ".", function(found)
-    if codediff.is_diff_tab(tab) then
-      M.set_ref(tab, found)
-    end
-    cb(found)
-  end)
+  ref = snacks.current_pr(vim.uv.cwd() or ".")
+  if codediff.is_diff_tab(tab) then
+    M.set_ref(tab, ref)
+  end
+  return ref
 end
 
 --- Remember the review state of a tab's PR for the statusline.
@@ -86,17 +87,15 @@ function M.set_status(tab, item)
   vim.cmd.redrawstatus()
 end
 
---- Run `cb` with the full item of the current tab's PR.
----@param cb fun(item: snacks.picker.gh.Item)
+--- The full item of the current tab's PR.
+---@async
 ---@param force? boolean
-function M.with_item(cb, force)
+---@return snacks.picker.gh.Item
+function M.current_item(force)
   local tab = vim.api.nvim_get_current_tabpage()
-  M.current(function(ref)
-    M.get(ref, function(item)
-      M.set_status(tab, item)
-      cb(item)
-    end, force)
-  end)
+  local item = M.get(M.current(), force)
+  M.set_status(tab, item)
+  return item
 end
 
 --- The next CodeDiff explorer to open in `root` reviews `ref`.

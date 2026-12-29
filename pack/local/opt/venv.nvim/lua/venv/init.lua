@@ -39,18 +39,16 @@ end
 ---@param cfg string
 ---@return string?
 local function python_version(cfg)
-  local file = io.open(cfg, "r")
-  if not file then
+  if vim.fn.filereadable(cfg) == 0 then
     return
   end
 
-  local version
-  for line in file:lines() do
-    version = version or line:match("^version%s*=%s*([%d.]+)") or line:match("^version_info%s*=%s*([%d.]+)")
+  for _, line in ipairs(vim.fn.readfile(cfg)) do
+    local version = line:match("^version%s*=%s*([%d.]+)") or line:match("^version_info%s*=%s*([%d.]+)")
+    if version then
+      return version
+    end
   end
-  file:close()
-
-  return version
 end
 
 -- The venv activated by this plugin
@@ -127,32 +125,45 @@ function M.activate(path, opts)
   return true
 end
 
---- Pick a venv below the working directory and activate it.
-function M.pick()
-  local cwd = vim.fs.normalize(vim.fn.getcwd())
-  local active = vim.env.VIRTUAL_ENV
+---@class venv.Item: snacks.picker.finder.Item
+---@field path string
+---@field version? string
+---@field active boolean
 
+--- The venvs below `cwd`.
+---@async
+---@param cwd string
+---@return venv.Item[]
+local function find(cwd)
+  local cmd = vim.list_extend({ "find" }, find_args())
+  -- The exit code is ignored: find fails if any directory is unreadable, the results are still good
+  local result = vim.async.await(3, vim.system, cmd, { cwd = cwd, text = true })
+  vim.async.await(vim.schedule)
+
+  local active = vim.env.VIRTUAL_ENV
+  return vim
+    .iter(vim.split(result.stdout, "\n", { plain = true, trimempty = true }))
+    :map(function(line)
+      local dir = line:match("^%./(.+)/pyvenv%.cfg$")
+      -- "./pyvenv.cfg": the working directory is itself a venv
+      local path = dir and vim.fs.joinpath(cwd, dir) or cwd
+      return {
+        text = dir or ".",
+        path = path,
+        version = python_version(vim.fs.joinpath(path, "pyvenv.cfg")),
+        active = path == active,
+      }
+    end)
+    :totable()
+end
+
+---@param items venv.Item[]
+local function open_picker(items)
   Snacks.picker.pick({
     source = "venv",
     title = "Python venvs",
     layout = "select",
-    finder = function(_, ctx)
-      return require("snacks.picker.source.proc").proc({
-        cmd = "find",
-        args = find_args(),
-        cwd = cwd,
-        -- find fails if any directory is unreadable, the results are still good
-        notify = false,
-        transform = function(item)
-          local dir = item.text:match("^%./(.+)/pyvenv%.cfg$")
-          -- "./pyvenv.cfg": the working directory is itself a venv
-          item.path = dir and (cwd .. "/" .. dir) or cwd
-          item.text = dir or "."
-          item.version = python_version(item.path .. "/pyvenv.cfg")
-          item.active = item.path == active
-        end,
-      }, ctx)
-    end,
+    items = items,
     format = function(item)
       return {
         { item.active and "● " or "  ", "DiagnosticOk" },
@@ -167,6 +178,22 @@ function M.pick()
       end
     end,
   })
+end
+
+local search ---@type vim.async.Task? the running search
+
+--- Pick a venv below the working directory and activate it.
+function M.pick()
+  -- A second press while find is still running must not open two pickers
+  if search and not search:completed() then
+    return
+  end
+  local cwd = vim.fs.normalize(vim.fn.getcwd())
+  search = vim.async
+    .run(function()
+      open_picker(find(cwd))
+    end)
+    :raise_on_error()
 end
 
 return M

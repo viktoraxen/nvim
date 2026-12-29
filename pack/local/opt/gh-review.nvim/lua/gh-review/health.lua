@@ -13,10 +13,10 @@ end
 
 function M.check()
   vim.health.start("gh-review.nvim")
-  if vim.fn.has("nvim-0.10") == 1 then
+  if vim.fn.has("nvim-0.13") == 1 then
     vim.health.ok("Neovim " .. tostring(vim.version()))
   else
-    vim.health.error("Neovim 0.10 or newer is required")
+    vim.health.error("Neovim 0.13 or newer is required")
   end
   for _, exe in ipairs({ "gh", "git" }) do
     if vim.fn.executable(exe) == 1 then
@@ -26,6 +26,7 @@ function M.check()
     end
   end
   if vim.fn.executable("gh") == 1 then
+    -- Blocks on purpose: `:checkhealth` collects the report when check() returns
     local res = vim.system({ "gh", "auth", "status" }, { text = true }):wait(5000)
     if res.code == 0 then
       vim.health.ok("`gh` is logged in")
