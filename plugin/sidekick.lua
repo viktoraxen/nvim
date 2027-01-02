@@ -9,6 +9,10 @@ vim.schedule(function()
       mux = { enabled = true, backend = "zellij" },
       tools = { agy = { cmd = { "agy" } } },
       win = {
+        -- Runs when a terminal is created, before it has a window
+        config = function()
+          require("sidekick-tabs").setup()
+        end,
         layout = "left",
         float = { width = 0.85, height = 0.85 },
         split = { width = 0.4 },

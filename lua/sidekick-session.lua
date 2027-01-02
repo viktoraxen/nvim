@@ -41,21 +41,26 @@ end
 
 local function show_placeholders(terminal_module)
   for _, terminal in pairs(terminal_module.terminals) do
-    if terminal:is_open() and terminal:buf_valid() and not terminal:is_float() then
-      local name = PREFIX .. terminal.tool.name .. "/" .. terminal.cwd
-      -- One can be left over from a session that failed to load
-      local old = vim.fn.bufnr("^" .. vim.fn.escape(name, "*?[]{},\\") .. "$")
-      if old ~= -1 then
-        pcall(vim.api.nvim_buf_delete, old, { force = true })
-      end
-
-      local placeholder = vim.api.nvim_create_buf(false, true)
-      vim.api.nvim_buf_set_name(placeholder, name)
-      vim.bo[placeholder].bufhidden = "wipe"
-      vim.b[placeholder].keep_in_session = true
+    if terminal:buf_valid() and not terminal:is_float() then
       local buflisted = vim.bo[terminal.buf].buflisted
-      table.insert(swapped, { win = terminal.win, buf = terminal.buf, buflisted = buflisted })
-      set_buf(terminal.win, placeholder)
+      for i, win in ipairs(require("sidekick-tabs").wins(terminal)) do
+        -- Each window needs its own placeholder, since a session with the same one in two tabs
+        -- fails to load with E95
+        local suffix = i > 1 and "@" .. i or ""
+        local name = PREFIX .. terminal.tool.name .. suffix .. "/" .. terminal.cwd
+        -- One can be left over from a session that failed to load
+        local old = vim.fn.bufnr("^" .. vim.fn.escape(name, "*?[]{},\\") .. "$")
+        if old ~= -1 then
+          pcall(vim.api.nvim_buf_delete, old, { force = true })
+        end
+
+        local placeholder = vim.api.nvim_create_buf(false, true)
+        vim.api.nvim_buf_set_name(placeholder, name)
+        vim.bo[placeholder].bufhidden = "wipe"
+        vim.b[placeholder].keep_in_session = true
+        table.insert(swapped, { win = win, buf = terminal.buf, buflisted = buflisted })
+        set_buf(win, placeholder)
+      end
     end
     -- Listed buffers are saved even if they are hidden
     if terminal:buf_valid() then
@@ -111,16 +116,12 @@ local function attach(win, name, cwd)
   end
 
   local session = Session.new({ tool = name, cwd = cwd })
-  local existing = Terminal.get("terminal: " .. session.sid)
-  if existing then
-    existing:hide()
-    session = existing
-  end
+  session = Terminal.get("terminal: " .. session.sid) or session
 
   -- Sidekick always opens a new split, so make it use the restored window instead
   local open_win = Terminal.open_win
   Terminal.open_win = function(self)
-    if self:is_open() or not self.buf then
+    if not self.buf then
       return
     end
     vim.api.nvim_win_set_buf(win, self.buf)
@@ -133,10 +134,21 @@ local function attach(win, name, cwd)
   end
 
   local focus = vim.api.nvim_get_current_win() == win
-  local ok, err = pcall(State.attach, State.get_state(session), { show = true, focus = focus })
+  -- A terminal has one window per tab, so this has to run in the tab of `win`
+  local ok, result = pcall(vim.api.nvim_win_call, win, function()
+    local terminal = State.get_state(session).terminal
+    -- Loading a session can reuse the window that the agent is already in
+    if terminal and terminal.win ~= win then
+      terminal:hide()
+    end
+    return State.attach(State.get_state(session), { show = true, focus = false })
+  end)
   Terminal.open_win = open_win
   if not ok then
-    error(err, 0)
+    error(result, 0)
+  end
+  if focus and result.terminal then
+    result.terminal:focus()
   end
 end
 
@@ -157,7 +169,7 @@ local function restore()
   for _, win in ipairs(vim.api.nvim_list_wins()) do
     if vim.api.nvim_win_is_valid(win) and is_placeholder(win) then
       local placeholder = vim.api.nvim_win_get_buf(win)
-      local name, cwd = vim.api.nvim_buf_get_name(placeholder):match("^" .. PREFIX .. "([^/]+)/(.+)$")
+      local name, cwd = vim.api.nvim_buf_get_name(placeholder):match("^" .. PREFIX .. "([^/@]+)@?%d*/(.+)$")
       local ok, err = true, nil
 
       if name and vim.fn.isdirectory(cwd) == 1 then
