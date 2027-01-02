@@ -229,6 +229,7 @@ end
 ---Writes the session of a project. Has to run in an empty tab, which isn't saved.
 ---@param project projects.Project
 ---@param current_tab integer
+---@return string path
 local function write_session(project, current_tab)
   -- Paths are saved relative to the directory, which also names the session
   vim.api.nvim_set_current_dir(project.dir)
@@ -245,15 +246,17 @@ local function write_session(project, current_tab)
   local tabs = #project.tabs > 0 and project.tabs or { vim.api.nvim_get_current_tabpage() }
   local numbers = vim.tbl_map(vim.api.nvim_tabpage_get_number, tabs)
   local current = vim.api.nvim_tabpage_is_valid(current_tab) and vim.api.nvim_tabpage_get_number(current_tab) or 0
-  if vim.fn.writefile(keep_tabs(lines, numbers, current), require("persistence").current()) ~= 0 then
+  local session = require("persistence").current()
+  if vim.fn.writefile(keep_tabs(lines, numbers, current), session) ~= 0 then
     error("Could not write the file", 0)
   end
+  return session
 end
 
 ---Saves the session of a project, like persistence does on exit. Has to run in an empty tab.
 ---@param project projects.Project
 ---@param current_tab integer the tab to select when the session is loaded
----@return boolean ok
+---@return boolean ok, string? path the session, if there was anything to save
 local function save(project, current_tab)
   if vim.fn.isdirectory(project.dir) == 0 then
     return true
@@ -274,7 +277,7 @@ local function save(project, current_tab)
       and not vim.list_contains({ "gitcommit", "gitrebase", "jj" }, vim.bo[buf].filetype)
   end)
 
-  local ok, err = true, nil
+  local ok, result = true, nil
   if has_files then
     -- Every listed buffer is saved
     local others = vim.tbl_filter(function(buf)
@@ -286,7 +289,7 @@ local function save(project, current_tab)
     for _, buf in ipairs(others) do
       vim.bo[buf].buflisted = false
     end
-    ok, err = pcall(write_session, project, current_tab)
+    ok, result = pcall(write_session, project, current_tab)
     for _, buf in ipairs(others) do
       vim.bo[buf].buflisted = true
     end
@@ -296,11 +299,12 @@ local function save(project, current_tab)
   after_save()
 
   if not ok then
-    notify_error(("Could not save the session of %s\n%s"):format(project.dir, err))
+    notify_error(("Could not save the session of %s\n%s"):format(project.dir, result))
+    return false
   elseif has_files then
     fire("SavePost")
   end
-  return ok
+  return true, result
 end
 
 ---Saves and closes a project. Has to run in an empty tab, which stays open.
@@ -479,7 +483,12 @@ local function save_all()
   local tab = open_empty_tab()
   for _, dir in ipairs(dirs) do
     if dir ~= current_dir then
-      save(get_project(dir, tab), current_tab)
+      local _, session = save(get_project(dir, tab), current_tab)
+      if session then
+        -- Persistence compares whole seconds, and the current project should be the last one
+        local time = os.time() - 1
+        vim.uv.fs_utime(session, time, time)
+      end
     end
   end
   save(get_project(current_dir, tab), current_tab)
