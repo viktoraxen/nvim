@@ -17,8 +17,17 @@ end
 local set_fns = {}
 local link_fns = {}
 
+---Get the global definition of a group, with links followed
 function M.get(group)
-  return vim.api.nvim_get_hl(0, { name = group, link = false })
+  -- Not `link = false`, since that also follows the 'winhighlight' of the current window. The dashboard
+  -- maps `NormalFloat` to `Normal` for example, which would end up in every group based on it.
+  local def = vim.api.nvim_get_hl(0, { name = group })
+  local seen = {}
+  while def.link and not seen[def.link] do
+    seen[def.link] = true
+    def = vim.api.nvim_get_hl(0, { name = def.link })
+  end
+  return def
 end
 
 function M.fg(group)
@@ -66,7 +75,7 @@ local function resolve(val)
   return val
 end
 
-function M.apply()
+local function apply_once()
   for name, opts in pairs(set_fns) do
     local resolved = {}
     for k, v in pairs(opts) do
@@ -78,6 +87,13 @@ function M.apply()
   for name, target in pairs(link_fns) do
     vim.api.nvim_set_hl(0, name, { link = target })
   end
+end
+
+function M.apply()
+  -- Groups can be based on each other and are set in random order, so the second pass picks up
+  -- the ones that were read before they were set
+  apply_once()
+  apply_once()
 end
 
 return M
