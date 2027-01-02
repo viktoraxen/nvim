@@ -73,13 +73,42 @@ return {
     },
     projects = {
       -- The default action only finds session plugins installed with lazy.nvim
-      confirm = function(picker, item)
-        picker:close()
-
-        if item then
-          require("projects").open(item.file)
-        end
-      end,
+      confirm = "project_open",
+      actions = {
+        project_open = function(picker, item)
+          picker:close()
+          if item then
+            require("projects").open(item.file)
+          end
+        end,
+        project_open_tab = function(picker, item)
+          picker:close()
+          if item then
+            require("projects").open(item.file, { new_tab = true })
+          end
+        end,
+        project_cd = function(picker, item)
+          picker:close()
+          if item then
+            vim.fn.chdir(item.file, "tabpage")
+          end
+        end,
+        project_files = function(picker, item)
+          picker:close()
+          if item then
+            Snacks.picker.files({ cwd = item.file })
+          end
+        end,
+      },
+      win = {
+        input = {
+          keys = {
+            ["<c-e>"] = { "project_files", mode = { "n", "i" } },
+            ["<c-t>"] = { "project_open_tab", mode = { "n", "i" } },
+            ["<c-w>"] = { "project_cd", mode = { "n", "i" } },
+          },
+        },
+      },
     },
   },
   win = {

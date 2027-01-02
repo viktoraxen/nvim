@@ -85,14 +85,18 @@ function M.before_save()
   end
 end
 
----Closes the agents' terminals. The agents keep running in zellij.
-function M.leave()
+---Closes the terminals of the project's agents. The agents keep running in zellij.
+---@param project projects.Project
+function M.leave(project)
   local ok, terminal_module = pcall(require, "sidekick.cli.terminal")
   if not ok then
     return
   end
   for _, terminal in ipairs(vim.tbl_values(terminal_module.terminals)) do
-    if terminal.mux_backend then
+    local is_open = terminal:is_open()
+    local tab = is_open and vim.api.nvim_win_get_tabpage(terminal.win)
+    local in_project = is_open and vim.list_contains(project.tabs, tab) or not is_open and terminal.cwd == project.dir
+    if terminal.mux_backend and in_project then
       terminal:close()
     end
   end

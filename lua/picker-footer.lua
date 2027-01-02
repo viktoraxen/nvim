@@ -18,6 +18,10 @@ local labels = {
   picker_files = "files",
   picker_grep = "grep",
   picker_recent = "recent",
+  project_cd = "cd",
+  project_files = "files",
+  project_open = "open",
+  project_open_tab = "new tab",
   scratch_delete = "delete",
   scratch_new = "new",
   tcd = "cd",
@@ -27,9 +31,10 @@ local labels = {
   yank_del = "copy removed",
 }
 
----Keys that run a function without a description, by source.
-local key_labels = {
-  projects = { ["<C-T>"] = "new tab" },
+---Keys that are left out, by source. They still work.
+local hidden_keys = {
+  -- These switch to another picker
+  projects = { "<C-F>", "<C-G>", "<C-R>" },
 }
 
 ---@param keys { key: string, label: string }[]
@@ -44,11 +49,9 @@ function M.build(keys)
   return footer
 end
 
----@param source string
----@param key string
 ---@param spec table|string|function a key of a snacks window
 ---@return string?
-local function get_label(source, key, spec)
+local function get_label(spec)
   local action, desc = spec, nil
   if type(spec) == "table" then
     action, desc = spec[1], spec.desc
@@ -57,7 +60,7 @@ local function get_label(source, key, spec)
     action = action[#action] -- runs them all, the last one says what it is for
   end
 
-  local label = labels[action] or vim.tbl_get(key_labels, source, key) or desc
+  local label = labels[action] or desc
   return label or type(action) == "string" and action:gsub("_", " ") or nil
 end
 
@@ -69,8 +72,9 @@ local function special_keys(source, config)
   -- The keys of the list are left out: they are the same actions, on keys that can't be typed in the input
   for _, win in ipairs({ "input", "preview" }) do
     for key, spec in pairs(vim.tbl_get(config, "win", win, "keys") or {}) do
-      local label = spec and get_label(source, key, spec)
-      if label and key ~= "<CR>" then
+      local label = spec and get_label(spec)
+      local hidden = key == "<CR>" or vim.list_contains(hidden_keys[source] or {}, key)
+      if label and not hidden then
         table.insert(found, { key = key, label = win == "preview" and label .. " (in preview)" or label })
       end
     end

@@ -29,16 +29,20 @@ function M.after_save()
 end
 
 ---Their jobs keep running, and they are listed again when nvim is back in the project.
-function M.leave()
+---@param project projects.Project
+function M.leave(project)
   for _, buf in ipairs(listed_terminals()) do
-    vim.b[buf].hidden_in_project = vim.fn.getcwd(-1, -1)
-    vim.bo[buf].buflisted = false
+    if project.owns(buf) then
+      vim.b[buf].hidden_in_project = project.dir
+      vim.bo[buf].buflisted = false
+    end
   end
 end
 
-function M.enter()
+---@param project projects.Project
+function M.enter(project)
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.b[buf].hidden_in_project == vim.fn.getcwd(-1, -1) then
+    if vim.b[buf].hidden_in_project == project.dir then
       vim.b[buf].hidden_in_project = nil
       vim.bo[buf].buflisted = true
     end
